@@ -7,6 +7,7 @@ import { playerFullName } from '~/utils'
 import FriendsListModal from '~/components/players/FriendsListModal.vue'
 import PlayersDeleteModal from '~/components/players/DeletePlayerModal.vue'
 import MessagesModal from '~/components/players/MessagesModal.vue'
+import PlayerSearchModal from '~/components/players/PlayerSearchModal.vue'
 
 interface Player {
   id: string
@@ -29,6 +30,7 @@ const deleteData = ref<{ id: string; name: string }>()
 const messagesModalRef = ref()
 const selectedPlayerForMessages = ref<Player | null>(null)
 const friendsModal = ref()
+const playerSearchModal = ref()
 const friendsPlayer = ref<{ id: string; first_name: string; last_name: string | null; elo: number }>({ id: '', first_name: '', last_name: null, elo: 0 })
 const newPlayer = ref({ first_name: '', last_name: '', phone: '', elo: 1200 })
 const editData = reactive({ id: '', first_name: '', last_name: '', phone: '', elo: 1200, is_active: true })
@@ -154,15 +156,17 @@ async function loadPlayers() {
   if (search.value) params.set('search', search.value)
   if (sorting.value.length > 0) {
     const s = sorting.value[0]
-    const keyToColumn: Record<string, string> = {
-      name: 'last_name',
-      phone: 'phone',
-      elo: 'elo',
-      is_active: 'is_active',
-      total_matches_played: 'total_matches_played'
+    if (s) {
+      const keyToColumn: Record<string, string> = {
+        name: 'last_name',
+        phone: 'phone',
+        elo: 'elo',
+        is_active: 'is_active',
+        total_matches_played: 'total_matches_played'
+      }
+      params.set('sort', keyToColumn[s.id] ?? 'last_name')
+      params.set('direction', s.desc ? 'desc' : 'asc')
     }
-    params.set('sort', keyToColumn[s.id] || 'last_name')
-    params.set('direction', s.desc ? 'desc' : 'asc')
   }
   try {
     const result = await $fetch<{ players: Player[] }>(`/api/admin/players?${params.toString()}`)
@@ -177,6 +181,25 @@ async function loadPlayers() {
 function debouncedSearch() {
   clearTimeout(searchTimeout)
   searchTimeout = setTimeout(loadPlayers, 300)
+}
+
+function onCourt22PlayerSelected(player: {
+  displayName: string
+  firstName: string
+  lastName: string
+  phoneNumber: string | null
+} | null) {
+  if (!player) return
+  newPlayer.value.first_name = player.firstName || player.displayName || ''
+  newPlayer.value.last_name = player.lastName || ''
+  if (player.phoneNumber) {
+    const digits = player.phoneNumber.replace(/\D/g, '')
+    newPlayer.value.phone = player.phoneNumber.startsWith('+')
+      ? player.phoneNumber
+      : digits.length >= 8
+        ? `+${digits}`
+        : player.phoneNumber
+  }
 }
 
 async function addPlayer() {
@@ -206,13 +229,25 @@ function editPlayer(row: any) {
   editData.first_name = String(player.first_name || '')
   editData.last_name = player.last_name != null ? String(player.last_name) : ''
   editData.phone = player.phone != null ? String(player.phone) : ''
-  editData.elo = player.elo != null ? Number(player.elo) : ''
+  editData.elo = player.elo != null ? Number(player.elo) : 1200
   editData.is_active = Boolean(player.is_active)
   showEditModal.value = true
 }
 
 function openEditModal(row: any) {
   editPlayer(row)
+}
+
+function openAddPlayerModal() {
+  showAddModal.value = true
+}
+
+function closeAddPlayerModal() {
+  showAddModal.value = false
+}
+
+function closeEditModal() {
+  showEditModal.value = false
 }
 
 function openFriendsModal(row: any) {
@@ -238,7 +273,7 @@ async function saveEdit() {
       first_name: editData.first_name,
       last_name: editData.last_name || null,
       phone: editData.phone || null,
-      elo: editData.elo === '' ? null : editData.elo,
+      elo: editData.elo,
       is_active: editData.is_active
     }
     await $fetch(`/api/admin/players/${editData.id}`, {
@@ -267,7 +302,7 @@ watch(sorting, () => {
         <h1 class="text-2xl font-bold">Spelare</h1>
         <p class="text-muted">Hantera spelare i systemet</p>
       </div>
-      <UButton label="Lägg till spelare" icon="i-lucide-plus" @click="showAddModal = true" />
+      <UButton label="Lägg till spelare" icon="i-lucide-plus" @click="openAddPlayerModal" />
     </div>
 
     <div class="mb-4">
@@ -292,6 +327,19 @@ watch(sorting, () => {
     <UModal v-model:open="showAddModal" title="Lägg till spelare">
       <template #body>
         <div class="space-y-4">
+          <div class="flex items-center justify-between gap-2 rounded-md border border-default p-3">
+            <div class="text-sm">
+              <div class="font-medium">Hämta från Court22</div>
+              <div class="text-xs text-muted">Sök på namn och fyll i förnamn, efternamn och telefon</div>
+            </div>
+            <UButton
+              icon="i-lucide-search"
+              label="Sök spelare"
+              variant="outline"
+              size="sm"
+              @click="playerSearchModal?.openModal()"
+            />
+          </div>
           <UFormField label="Förnamn">
             <UInput v-model="newPlayer.first_name" placeholder="Förnamn" />
           </UFormField>
@@ -308,7 +356,7 @@ watch(sorting, () => {
       </template>
 
       <template #footer>
-        <UButton label="Avbryt" variant="outline" @click="showAddModal = false" />
+        <UButton label="Avbryt" variant="outline" @click="closeAddPlayerModal" />
         <UButton label="Lägg till" color="primary" @click="addPlayer" />
       </template>
     </UModal>
@@ -335,7 +383,7 @@ watch(sorting, () => {
       </template>
 
       <template #footer>
-        <UButton label="Avbryt" variant="outline" type="button" @click="showEditModal = false" />
+        <UButton label="Avbryt" variant="outline" type="button" @click="closeEditModal" />
         <UButton label="Spara" color="primary" type="button" @click="saveEdit" />
       </template>
     </UModal>
@@ -343,5 +391,6 @@ watch(sorting, () => {
     <PlayersDeleteModal ref="deleteModal" :player="deleteData" @deleted="loadPlayers" />
     <FriendsListModal ref="friendsModal" :player="friendsPlayer" />
     <MessagesModal v-if="selectedPlayerForMessages" ref="messagesModalRef" />
+    <PlayerSearchModal ref="playerSearchModal" @update:model-value="onCourt22PlayerSelected" />
   </div>
 </template>

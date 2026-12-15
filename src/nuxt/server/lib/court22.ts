@@ -16,6 +16,84 @@ import { postgresPool } from "./postgres";
 const COURT22_API_BASE = "https://court22-proxy-prod-apimgmt.azure-api.net";
 const COURT22_API_KEY = process.env.COURT22_API_KEY; // Fallback: key hardcoded in web app (see DevTools)
 
+// Court22:s webbapp loggar in via Azure AD B2C (MSAL). API:et kräver en
+// Bearer-token från en inloggad Court22-användare; den förnyas server-side med
+// en refresh-token (COURT22_REFRESH_TOKEN) som hämtas vid en engångsinloggning.
+const COURT22_AUTH_URL =
+  "https://auth.court22.com/padelpointusers.onmicrosoft.com/b2c_1_web_app_login/oauth2/v2.0/token";
+const COURT22_CLIENT_ID = "134c1234-d791-47a8-ae01-b8179ea5580f";
+const COURT22_SCOPE =
+  "openid profile offline_access https://padelpointusers.onmicrosoft.com/5a4444da-0b68-4272-8ccc-d5efb61737d2/Padelpoint.User";
+
+export interface Court22PlayerResult {
+  id: string;
+  displayName: string;
+  firstName: string;
+  lastName: string;
+  profileImage: string | null;
+  city: string | null;
+  country: string | null;
+  phoneNumber: string | null;
+  emailAddress: string | null;
+}
+
+interface Court22UserRow {
+  id?: string;
+  displayName?: string;
+  firstName?: string;
+  lastName?: string;
+  profileImage?: string | null;
+  city?: string | null;
+  country?: string | null;
+  phoneNumber?: string | null;
+  emailAddress?: string | null;
+}
+
+let accessTokenCache: { token: string; expiresAt: number } | null = null;
+
+async function fetchCourt22AccessToken(): Promise<string> {
+  const refreshToken = process.env.COURT22_REFRESH_TOKEN;
+  if (!refreshToken) {
+    throw new Error("COURT22_REFRESH_TOKEN saknas");
+  }
+  const res = await fetch(COURT22_AUTH_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      client_id: COURT22_CLIENT_ID,
+      scope: COURT22_SCOPE,
+      refresh_token: refreshToken,
+    }),
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(
+      `Court22 token-förnyelse misslyckades: HTTP ${res.status} ${body.slice(0, 200)}`,
+    );
+  }
+  const json = (await res.json()) as {
+    access_token?: string;
+    expires_in?: number;
+  };
+  if (!json.access_token) {
+    throw new Error("Court22 token-svar saknar access_token");
+  }
+  const ttlSeconds = Math.max((json.expires_in ?? 3600) - 60, 60);
+  accessTokenCache = {
+    token: json.access_token,
+    expiresAt: Date.now() + ttlSeconds * 1000,
+  };
+  return json.access_token;
+}
+
+async function getCourt22AccessToken(force = false): Promise<string> {
+  if (!force && accessTokenCache && accessTokenCache.expiresAt > Date.now()) {
+    return accessTokenCache.token;
+  }
+  return fetchCourt22AccessToken();
+}
+
 export interface HallLookup {
   id: string;
   name: string;
@@ -68,6 +146,50 @@ export class Court22Client {
       );
     }
     this.apiKey = COURT22_API_KEY;
+  }
+
+  /**
+   * Searches Court22 user profiles by name/e-mail. Returns name, profile
+   * picture, city and contact fields (only the fields the admin UI needs).
+   */
+  async searchUsers(query: string): Promise<Court22PlayerResult[]> {
+    const run = async (token: string) =>
+      fetch(`${COURT22_API_BASE}/player/v2/users/query`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          "ocp-apim-subscription-key": this.apiKey,
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ query, isPublicProfileSearch: true }),
+      });
+
+    let res = await run(await getCourt22AccessToken());
+    if (res.status === 401) {
+      // Access-token kan ha gått ut — förnya en gång och försök igen.
+      res = await run(await getCourt22AccessToken(true));
+    }
+    if (!res.ok) {
+      throw new Error(`Court22 users/query HTTP ${res.status}`);
+    }
+    const json = (await res.json()) as
+      | { data?: Court22UserRow[] }
+      | Court22UserRow[];
+    const rows = Array.isArray(json) ? json : (json.data ?? []);
+    return rows
+      .filter((row) => !!row.id)
+      .map((row) => ({
+        id: String(row.id),
+        displayName: row.displayName ?? "",
+        firstName: row.firstName ?? "",
+        lastName: row.lastName ?? "",
+        profileImage: row.profileImage || null,
+        city: row.city || null,
+        country: row.country || null,
+        phoneNumber: row.phoneNumber || null,
+        emailAddress: row.emailAddress || null,
+      }));
   }
 
   async getHall(hallId: string): Promise<HallLookup | null> {

@@ -86,8 +86,10 @@ export async function sendHostReminders(
   await sendToAdmin(`📨 Värdpåminnelser...`);
 
   for (let i = 0; i < targetDates.length; i++) {
-    const dateStr = targetDates[i].toISOString().split("T")[0];
+    const date = targetDates[i];
     const dayNum = dayNums[i];
+    if (!date || dayNum === undefined) continue;
+    const dateStr = date.toISOString().slice(0, 10);
 
     const weeklyTimes = await fetchWeeklyTimesForDay(dayNum);
     if (weeklyTimes.length === 0) continue;
