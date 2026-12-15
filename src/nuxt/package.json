@@ -18,7 +18,7 @@
     "start": "bun .output/server/index.mjs",
     "postinstall": "nuxt prepare",
     "test": "cucumber-js features/",
-    "test:local": "TEST_SUPABASE_URL=http://localhost:5433 TEST_SUPABASE_SERVICE_KEY=postgres cucumber-js features/",
+    "test:local": "TEST_BASE_URL=http://localhost:3200 cucumber-js features/",
     "test:report": "cucumber-js features/ --format html:report.html"
   },
   "dependencies": {

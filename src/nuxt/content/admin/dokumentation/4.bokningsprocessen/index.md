@@ -10,7 +10,7 @@ Bokningsprocessen är kärnan i systemet - här skapas bokningar och kandidater 
 ## Översikt
 
 ```
-create-bookings cron (05:00)
+schemaläggaren (08:00)
        │
        ▼
   ┌─────────────┐

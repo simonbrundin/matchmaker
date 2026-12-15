@@ -75,10 +75,14 @@ Operator.
 
 ### Tester
 
+Cucumber-testerna är API-tester mot en körande server (`TEST_BASE_URL`,
+standard `http://localhost:3000`). `package.json` ligger i `src/nuxt`:
+
 ```bash
-bun test                    # Kör alla cucumber-tester
-bun test:local             # Kör mot lokal databas
-bun test:report            # Generera HTML-rapport
+cd src/nuxt
+bun run test                        # mot TEST_BASE_URL (default :3000)
+bun run test:local                  # mot Tilt-servern på :3200
+bun run test:report                 # generera HTML-rapport
 ```
 
 ### Miljövariabler

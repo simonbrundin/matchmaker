@@ -67,12 +67,12 @@ GPT-4o-mini analyserar meddelandet och returnerar:
 ## Utgående SMS - Inbjudan
 
 ### Schema
-Körs **dagligen kl 05:00** via cron-jobbet `create-bookings`
+Körs via schemaläggaren: **08:00** (alla dagar), **12:30** och **17:00** (mån–tor), svensk lokaltid. Se [Cron-jobb](/admin/dokumentation/cron-jobb).
 
 ### Flöde
 
 ```
-05:00 Cron  ──►  Hämta morgondagens veckotider
+08:00 Cron  ──►  Hämta veckotider för dagen
                 │
                 ▼
             För varje veckotid:
@@ -120,7 +120,7 @@ För en bokning med 3 lediga platser:
 ## Utgående SMS - Uppföljning
 
 ### Schema
-Körs **var 15:e minut** via cron-jobbet `process-followups`
+Schemaläggaren skickar spelarinbjudningar i rundor (08:00, 12:30 och 17:00 mån–tor); `POST /api/cron/process-followups` finns kvar som manuell endpoint men är inte schemalagd.
 
 ### Flöde
 

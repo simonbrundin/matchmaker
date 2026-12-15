@@ -46,9 +46,6 @@ export default defineNuxtConfig({
     adminTelegramChatId: process.env.ADMIN_TELEGRAM_CHAT_ID,
   },
 
-  // Auth middleware for admin routes
-  // TODO: Uncomment once real auth is implemented (see middleware/auth.ts)
-  // routeRules: {
-  //   '/admin/**': { middleware: ['auth'] },
-  // },
+  // Inloggning sker i gatewayen (SecurityPolicy matchmaker-oidc i
+  // environments/prod/security-policy.yaml), inte i appen.
 });

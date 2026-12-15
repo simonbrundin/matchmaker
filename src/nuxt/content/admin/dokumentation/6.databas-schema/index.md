@@ -5,7 +5,7 @@ description: Tabeller och relationer i databasen
 
 # Databas-schema
 
-Systemet använder PostgreSQL via Supabase. Här är en översikt över databastabellerna och deras relationer.
+Systemet använder PostgreSQL (CloudNativePG i prod). Här är en översikt över databastabellerna och deras relationer.
 
 ## ER-diagram (förenklat)
 
