@@ -6,6 +6,11 @@ spec:
   replicas: 2
   template:
     spec:
+      # CI bygger linux/arm64 (cluster1 har 11 arm64-noder + worker-9 amd64).
+      # Utan nodeSelector kan podden hamna på worker-9 och fa
+      # "no match for platform in manifest".
+      nodeSelector:
+        kubernetes.io/arch: arm64
       containers:
         - name: matchmaker
           resources:
