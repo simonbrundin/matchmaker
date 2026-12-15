@@ -1,7 +1,5 @@
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
-
 CREATE TABLE players (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     phone TEXT NOT NULL UNIQUE,
     first_name TEXT NOT NULL,
     last_name TEXT,
@@ -14,7 +12,7 @@ CREATE TABLE players (
 );
 
 CREATE TABLE wishlist_times (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     player_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
     preferred_day INTEGER NOT NULL CHECK (preferred_day BETWEEN 0 AND 6),
     preferred_time TIME NOT NULL,
@@ -22,7 +20,7 @@ CREATE TABLE wishlist_times (
 );
 
 CREATE TABLE unavailabilities (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     player_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
     start_date DATE NOT NULL,
     end_date DATE NOT NULL,
@@ -33,7 +31,7 @@ CREATE TABLE unavailabilities (
 );
 
 CREATE TABLE weekly_times (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     player_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
     day_of_week INTEGER CHECK (day_of_week BETWEEN 0 AND 6),
     time TIME NOT NULL,
@@ -51,7 +49,7 @@ CREATE TABLE weekly_times (
 );
 
 CREATE TABLE bookings (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     scheduled_date DATE NOT NULL,
     scheduled_time TIME NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending'
@@ -63,7 +61,7 @@ CREATE TABLE bookings (
 );
 
 CREATE TABLE booked_players (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     booking_id UUID NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
     player_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
     status TEXT NOT NULL DEFAULT 'invited'
@@ -75,7 +73,7 @@ CREATE TABLE booked_players (
 );
 
 CREATE TABLE friends (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     player_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
     friend_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
     priority INTEGER NOT NULL DEFAULT 0,
@@ -85,7 +83,7 @@ CREATE TABLE friends (
 );
 
 CREATE TABLE messages (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     booking_id UUID REFERENCES bookings(id) ON DELETE SET NULL,
     player_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
     direction TEXT NOT NULL CHECK (direction IN ('outgoing', 'incoming')),
@@ -97,7 +95,7 @@ CREATE TABLE messages (
 );
 
 CREATE TABLE ai_response_suggestions (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     player_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
     incoming_message TEXT NOT NULL,
     ai_suggested_response TEXT NOT NULL,
@@ -144,7 +142,7 @@ CREATE TRIGGER update_bookings_updated_at
     FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 
 CREATE TABLE cashcard_balances (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     balance DECIMAL(10, 2) NOT NULL,
     currency TEXT NOT NULL DEFAULT 'SEK',
     raw_response TEXT,
@@ -152,7 +150,7 @@ CREATE TABLE cashcard_balances (
 );
 
 CREATE TABLE cashcard_config (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     phone_number TEXT NOT NULL,
     check_command TEXT NOT NULL DEFAULT 'SALDO',
     shortcode TEXT NOT NULL DEFAULT '1750',
@@ -169,7 +167,7 @@ CREATE TRIGGER update_cashcard_config_updated_at
 
 -- Sports (padel, tennis, …) — Court22 integration
 CREATE TABLE sports (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name TEXT UNIQUE NOT NULL,
     slug TEXT UNIQUE NOT NULL,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
@@ -189,7 +187,7 @@ CREATE TRIGGER update_sports_updated_at
 
 -- Halls (sport facilities) — Court22 / Matchi integration
 CREATE TABLE halls (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     sport_id UUID NOT NULL REFERENCES sports(id) ON DELETE RESTRICT,
     name TEXT NOT NULL,
     slug TEXT,
