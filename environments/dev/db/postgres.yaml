@@ -36,9 +36,15 @@ spec:
           volumeMounts:
             - name: postgres-data
               mountPath: /var/lib/postgresql/data
+            - name: db-init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
       volumes:
         - name: postgres-data
           emptyDir: {}
+        - name: db-init
+          configMap:
+            name: matchmaker-db-init
 ---
 apiVersion: v1
 kind: Service

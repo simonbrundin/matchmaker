@@ -20,3 +20,10 @@ spec:
               value: "production"
             - name: LOG_LEVEL
               value: "info"
+            # CloudNativePG skapar själv Secret matchmaker-db-app med
+            # nyckeln uri för ägarrollen (se db/postgres-cluster.yaml).
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: matchmaker-db-app
+                  key: uri

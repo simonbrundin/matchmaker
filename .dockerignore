@@ -1,0 +1,14 @@
+# Tilt bygger ur repo-roten (environments/common/Dockerfile kopierar in
+# src/nuxt). Håll byggkontexten liten - node_modules och byggoutput behövs
+# inte i image:n.
+.git
+node_modules
+src/nuxt/node_modules
+src/nuxt/.nuxt
+src/nuxt/.output
+src/nuxt/.data
+.nuxt
+.output
+.data
+.env
+.env.*

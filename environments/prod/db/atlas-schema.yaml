@@ -1,16 +1,27 @@
+# Atlas Schema CRD - declarative schema management
+# https://atlasgo.io/integrations/kubernetes/declarative
 apiVersion: db.atlasgo.io/v1alpha1
 kind: AtlasSchema
 metadata:
   name: matchmaker-db-schema
   namespace: matchmaker
 spec:
+  # matchmaker-db-app skapas av CloudNativePG med nyckeln `uri`.
   urlFrom:
     secretKeyRef:
       key: uri
-      name: matchmaker-db-admin
+      name: matchmaker-db-app
+
   schema:
     configMapKeyRef:
       key: schema.sql
       name: matchmaker-db-schema
+
   schemas:
     - "public"
+
+  # Safety policy - fail on destructive changes
+  policy:
+    lint:
+      destructive:
+        error: true

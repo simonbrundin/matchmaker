@@ -21,13 +21,21 @@
 
 This project uses **PostgreSQL** for data storage, not Supabase.
 
-- Local development: Docker Compose with postgres:16-alpine
+- Dev: postgres i Kind-klustret `dev` (namespace `matchmaker`), schemat
+  initieras från `environments/prod/db/schema.sql`
+- Prod: CloudNativePG-kluster `matchmaker-db` + AtlasSchema, appen läser
+  `DATABASE_URL` ur det CNPG-skapade secretet `matchmaker-db-app`
 - Connection via `DATABASE_URL` environment variable
 
 ## Development
 
-- Run local dev: `cd environments/dev && docker compose up -d`
-- Or use Tilt: `cd environments/dev && tilt up`
+- Dev körs i det delade Kind-klustret (`~/repos/devenv/dev.sh`):
+  `cd environments/dev && tilt up` (eller `simon dev`)
+- Appen: http://localhost:3200, postgres port-forwardas på 5432
+- Inget docker compose-läge - bara Kubernetes (samma mönster som plan/stk/repo-template)
+- Prod: https://matchmaker.simonbrundin.com, push till main -> CI bygger
+  arm64-image till ghcr + uppdaterar prod-taggen -> Flux deployar
+  (`environments/prod`, Flux-app i infrastructure-repot)
 
 <!-- wiki:start -->
 ## Kunskaps-wiki

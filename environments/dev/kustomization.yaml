@@ -1,6 +1,8 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
+namespace: matchmaker
+
 resources:
   - ../common
   - db
@@ -11,3 +13,18 @@ patches:
 labels:
   - pairs:
       environment: dev
+
+generatorOptions:
+  disableNameSuffixHash: true
+
+# Initierar dev-databasen med samma schema som prod (samma fil som gamla
+# docker-compose monterade i /docker-entrypoint-initdb.d).
+configMapGenerator:
+  - name: matchmaker-db-init
+    files:
+      - 01-schema.sql=../prod/db/schema.sql
+
+images:
+  - name: ghcr.io/simonbrundin/matchmaker
+    newName: matchmaker-nuxt
+    newTag: latest

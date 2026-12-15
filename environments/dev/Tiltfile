@@ -1,32 +1,64 @@
-# ==================================================================
-# Matchmaker Development Environment - Tiltfile
-# ==================================================================
-# Välj mellan lokal (Docker Compose) eller Kubernetes utvecklingsmiljö
+# =============================================================================
+# Matchmakers utvecklingsmiljö
 #
-# Användning:
-#   tilt up                          # Kör i lokal mode (default)
-#   tilt up -- --mode=local          # Explicit lokal mode
-#   tilt up -- --mode=kubernetes     # Kör i Kubernetes
+# Samma delade infrastruktur som plan, stk och repo-template:
+#   - Kind-klustret "dev" och registryn på localhost:5000 (devenv/dev.sh)
+#   - CNPG, Atlas och Gateway API CRDs (devenv/Tiltfile)
 #
-# ==================================================================
+# Starta med:  tilt up   (eller ~/repos/devenv/dev.sh)
+# Appen nås på http://localhost:3200
+# =============================================================================
 
-# ------------------------------------------------------------------
-# Mode Selection
-# ------------------------------------------------------------------
+# Absolut sökväg (inte relativ): Tilt kan inte slå upp en sökväg som
+# räknas ut, och worktrees ligger på ett annat djup än huvudrepot.
+load("/home/simon/repos/devenv/Tiltfile", "setup_cluster_components")
+load("/home/simon/repos/devenv/Tiltfile", "print_long_line")
+load("/home/simon/repos/devenv/Tiltfile", "used_ports")
+load("/home/simon/repos/devenv/Tiltfile", "allocate_port")
+load("/home/simon/repos/devenv/Tiltfile", "PORTS")
 
-config.define_string('mode', args=True, usage='Development mode: local or kubernetes (default: local)')
-cfg = config.parse()
-mode = cfg.get('mode', 'local')
+# devenv tillåter bara contexten "dev", men Kind skapar "kind-dev".
+allow_k8s_contexts("kind-dev")
 
-print('==========================================')
-print('Development Mode: ' + mode)
-print('==========================================')
+# -----------------------------------------------------------------------------
+# Registry
+# -----------------------------------------------------------------------------
 
-# ------------------------------------------------------------------
-# Load Mode-Specific Configuration
-# ------------------------------------------------------------------
+# Använd samma registry som KIND-noden konfigureras att nå i devenv/dev.sh.
+default_registry("localhost:5000")
 
-if mode == 'kubernetes':
-    load_dynamic('./Tiltfile.kubernetes')
-else:
-    load_dynamic('./Tiltfile.local')
+# -----------------------------------------------------------------------------
+# Bygg image för appen
+# -----------------------------------------------------------------------------
+# Samma Dockerfile som prod använder (environments/common/Dockerfile). Den
+# bygger ur repo-roten eftersom den kopierar in src/nuxt i /app.
+# Image-namnet matchar images-overriden i kustomization.yaml.
+
+docker_build(
+    "matchmaker-nuxt",
+    "../..",
+    dockerfile="../../environments/common/Dockerfile",
+)
+
+# -----------------------------------------------------------------------------
+# Konfiguration
+# -----------------------------------------------------------------------------
+# Fast port: dynamisk allokering ger nya portar varje gång Tilt startar, vilket
+# bryter bookmarks och cookies. 3100 används av plan, 3300 av dashboard.
+app_port = "3200"
+
+k8s_yaml(kustomize(".", flags=["--load-restrictor", "LoadRestrictionsNone"]))
+
+k8s_resource(
+    "postgres",
+    labels=["Database"],
+)
+
+k8s_resource(
+    "matchmaker",
+    new_name="Matchmaker",
+    port_forwards=app_port + ":3000",
+    links=[link("http://localhost:" + app_port, "Matchmaker")],
+    labels=["App"],
+    resource_deps=["postgres"],
+)

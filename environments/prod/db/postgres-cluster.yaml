@@ -1,58 +1,51 @@
+# Produktionsdatabas. CloudNativePG skapar själv Secret matchmaker-db-app
+# med bl.a. nyckeln `uri`, som både appen (DATABASE_URL) och AtlasSchema
+# läser.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
   name: matchmaker-db
   namespace: matchmaker
 spec:
-  instances: 3
-  imageName: ghcr.io/cloudnative-pg/postgresql:16.4
+  instances: 1
 
-  primaryUpdateStrategy: unsupervised
-  storage:
-    size: 10Gi
-    storageClass: longhorn
-    persistentVolumeClaimName: ""
+  postgresql:
+    parameters:
+      # WAL-en tar plats - inte datan. CNPG:s default (wal_keep_size 512MB,
+      # max_wal_size 1GB) fyller en liten volym. Samma värden som stk/plan.
+      max_wal_size: "256MB"
+      min_wal_size: "64MB"
+      wal_keep_size: "128MB"
+      max_slot_wal_keep_size: "256MB"
 
   bootstrap:
     initdb:
       database: matchmaker
+      # Ägarrollen skapas av initdb med lösenord i det automatiska
+      # matchmaker-db-app-secretet. postInitSQL ger rollen fulla rättigheter
+      # på public-schemat så att Atlas och appen kan skapa/äga tabeller.
       owner: matchmaker
-      secret:
-        name: matchmaker-db-user
+      postInitSQL:
+        - "GRANT ALL ON SCHEMA public TO matchmaker"
+        - >-
+          ALTER DEFAULT PRIVILEGES FOR ROLE matchmaker IN SCHEMA public
+          GRANT ALL ON TABLES TO matchmaker
+        - >-
+          ALTER DEFAULT PRIVILEGES FOR ROLE matchmaker IN SCHEMA public
+          GRANT ALL ON SEQUENCES TO matchmaker
 
-  managed:
-    roles:
-      - name: matchmaker
-        ensure: present
-        passwordSecret:
-          name: matchmaker-db-user
-
-  backup:
-    barmanObjectStore:
-      destinationPath: s3://backups.simonbrundin.com/matchmaker/
-      s3Credentials:
-        inheritFromARN: ""
-        secret:
-          name: matchmaker-s3-credentials
-      retentionPolicy: 30d
+  storage:
+    storageClass: cnpg
+    size: 2Gi
+    resizeInUseVolumes: true
 
   monitoring:
     enablePodMonitor: true
 
   resources:
     requests:
-      memory: "512Mi"
-      cpu: "250m"
+      memory: "256Mi"
+      cpu: "100m"
     limits:
-      memory: "2Gi"
-      cpu: "1000m"
-
----
-apiVersion: v1
-kind: Secret
-metadata:
-  name: matchmaker-db-user
-  namespace: matchmaker
-stringData:
-  password: REPLACE_WITH_GENERATED_PASSWORD
-type: Opaque
+      memory: "1Gi"
+      cpu: "500m"

@@ -36,7 +36,8 @@ src/nuxt/
 │       └── postgres.ts        # DB-anslutning
 └── public/            # Statiska assets
 environments/
-├── dev/               # Docker Compose + Tilt för lokal utveckling
+├── dev/               # Tilt-overlay för Kind-klustret (devenv)
+├── prod/              # Prod-overlay för cluster1
 └── common/            # Delade Kubernetes-config (Dockerfile, entrypoint)
 ```
 
@@ -45,30 +46,32 @@ environments/
 ### Förutsättningar
 
 - [bun](https://bun.sh) (package manager)
-- Docker / Docker Compose (för lokal databas)
-
-### Installation
-
-```bash
-cd src/nuxt
-bun install
-```
+- Kind-klustret `dev` och registryn på localhost:5000 (devenv, se
+  `~/repos/devenv/README.md`)
+- Tilt
 
 ### Utveckling
 
-Starta lokal databas:
+Allt körs i Kubernetes (Kind-klustret `dev`, namespace `matchmaker`):
+
 ```bash
 cd environments/dev
-docker compose up -d
+tilt up
 ```
 
-Starta Nuxt dev-server:
-```bash
-cd src/nuxt
-bun run dev
-```
+Appen nås på `http://localhost:3200` (Tilt port-forward). Postgres körs i
+klustret och port-forwardas på `localhost:5432`. Databasschemat initieras
+från `environments/prod/db/schema.sql` vid första start.
 
-Appen körs på `http://localhost:3000`.
+### Produktion
+
+Körs på https://matchmaker.simonbrundin.com i kluster `cluster1` (namespace
+`matchmaker`). Push till `main` bygger imagen i GitHub Actions
+(`.github/workflows/ci.yaml`), uppdaterar image-taggen i
+`environments/prod/kustomization.yaml`, och Flux (registrerad i
+`infrastructure/infrastructure-flux/apps/matchmaker/`) deployar.
+Databasen är ett CloudNativePG-kluster och schemat appliceras av Atlas
+Operator.
 
 ### Tester
 

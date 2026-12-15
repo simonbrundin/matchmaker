@@ -1,13 +1,30 @@
+# Production overlay
+#
+# DO NOT EDIT MANUALLY - `images` uppdateras av GitHub Actions (.github/workflows/ci.yaml)
+# Nya taggar sätts på varje merge till main och committas tillbaka, så att Flux
+# deployar exakt den image som byggdes.
+
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+
+namespace: matchmaker
 
 resources:
   - ../common
   - db
   - secrets
+  - httproute.yaml
 
 patches:
   - path: patches/deployment.yaml
+  - target:
+      kind: Namespace
+    patch: |-
+      - op: add
+        path: /metadata/labels
+        value:
+          app.kubernetes.io/managed-by: flux
+          environment: prod
 
 images:
   - name: ghcr.io/simonbrundin/matchmaker
