@@ -123,23 +123,17 @@ CREATE INDEX idx_messages_direction ON messages(direction);
 CREATE INDEX idx_ai_suggestions_player ON ai_response_suggestions(player_id);
 CREATE INDEX idx_ai_suggestions_approved ON ai_response_suggestions(approved);
 
-CREATE OR REPLACE FUNCTION update_updated_at()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-AS $$
-BEGIN
-    NEW.updated_at = NOW();
-    RETURN NEW;
-END;
-$$;
+-- Dynamic configuration (SMS-gateway m.m.)
+CREATE TABLE app_settings (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    key TEXT UNIQUE NOT NULL,
+    value TEXT NOT NULL,
+    description TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
-CREATE TRIGGER update_players_updated_at
-    BEFORE UPDATE ON players
-    FOR EACH ROW EXECUTE FUNCTION update_updated_at();
-
-CREATE TRIGGER update_bookings_updated_at
-    BEFORE UPDATE ON bookings
-    FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+CREATE INDEX idx_app_settings_key ON app_settings(key);
 
 CREATE TABLE cashcard_balances (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -158,13 +152,6 @@ CREATE TABLE cashcard_config (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-INSERT INTO cashcard_config (phone_number, check_command, shortcode)
-VALUES ('+46 769 734 169', 'SALDO', '3535');
-
-CREATE TRIGGER update_cashcard_config_updated_at
-    BEFORE UPDATE ON cashcard_config
-    FOR EACH ROW EXECUTE FUNCTION update_updated_at();
-
 -- Sports (padel, tennis, …) — Court22 integration
 CREATE TABLE sports (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -175,15 +162,7 @@ CREATE TABLE sports (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-INSERT INTO sports (name, slug) VALUES
-    ('Padel', 'padel'),
-    ('Tennis', 'tennis');
-
 CREATE INDEX idx_sports_slug ON sports(slug);
-
-CREATE TRIGGER update_sports_updated_at
-    BEFORE UPDATE ON sports
-    FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 
 -- Halls (sport facilities) — Court22 / Matchi integration
 CREATE TABLE halls (
@@ -196,6 +175,7 @@ CREATE TABLE halls (
     court22_slug TEXT,
     matchi_url TEXT,
     matchi_facility_id TEXT,
+    matchi_sport_id INTEGER DEFAULT 5,
     address TEXT,
     city TEXT,
     default_court_duration_minutes INTEGER NOT NULL DEFAULT 90,
@@ -205,18 +185,18 @@ CREATE TABLE halls (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT halls_valid_capacity CHECK (default_capacity > 0),
-    CONSTRAINT halls_valid_duration CHECK (default_court_duration_minutes > 0)
+    CONSTRAINT halls_valid_duration CHECK (default_court_duration_minutes > 0),
+    CONSTRAINT halls_matchi_facility_unique UNIQUE (sport_id, matchi_facility_id)
 );
 
 CREATE INDEX idx_halls_sport ON halls(sport_id);
 CREATE INDEX idx_halls_active ON halls(is_active);
+CREATE INDEX idx_halls_booking_system
+    ON halls(booking_system)
+    WHERE booking_system IS NOT NULL;
 CREATE UNIQUE INDEX idx_halls_sport_court22_venue
     ON halls(sport_id, court22_venue_id)
     WHERE court22_venue_id IS NOT NULL;
-
-CREATE TRIGGER update_halls_updated_at
-    BEFORE UPDATE ON halls
-    FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 
 -- Link weekly_times to a sport and a hall (Court22 availability check)
 ALTER TABLE weekly_times

@@ -1,0 +1,66 @@
+# Kör det Atlas Community inte kan hantera: trigger-funktionen och startdatan.
+#
+# Atlas applicerar bara `schema.sql` (DDL) - `triggers.sql` och `seeds.sql`
+# hamnar i ConfigMap:en `matchmaker-db-schema` men körs aldrig av AtlasSchema.
+# Jobben väntar tills Atlas skapat tabellerna och är idempotent (DROP TRIGGER
+# IF EXISTS, ON CONFLICT / NOT EXISTS), så en omkörning dubblar inga rader.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-seeds
+  labels:
+    app.kubernetes.io/name: db-seeds
+    app.kubernetes.io/part-of: matchmaker
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: db-seeds
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: psql
+          image: postgres:18-alpine
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              until psql "$DATABASE_URL" -qtAc \
+                    'select 1 from sports limit 1' >/dev/null 2>&1; do
+                echo "väntar på att Atlas ska skapa schemat..."
+                sleep 5
+              done
+              psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f /sql/triggers.sql
+              psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f /sql/seeds.sql
+              echo "triggers och seeds applicerade"
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: matchmaker-db-app
+                  key: uri
+            - name: HOME
+              value: /tmp
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          volumeMounts:
+            - name: sql
+              mountPath: /sql
+              readOnly: true
+      volumes:
+        - name: sql
+          configMap:
+            name: matchmaker-db-schema

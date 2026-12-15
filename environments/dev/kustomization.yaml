@@ -23,6 +23,8 @@ configMapGenerator:
   - name: matchmaker-db-init
     files:
       - 01-schema.sql=../prod/db/schema.sql
+      - 02-triggers.sql=../prod/db/triggers.sql
+      - 03-seeds.sql=../prod/db/seeds.sql
 
 images:
   - name: ghcr.io/simonbrundin/matchmaker

@@ -3,6 +3,11 @@ on:
   push:
     branches: [main]
 
+# Endast senaste körningen på main får uppdatera prod-taggen.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
   packages: write
@@ -17,7 +22,9 @@ jobs:
   # ============================================
   build-push:
     name: Bygg image
-    runs-on: ubuntu-latest
+    # Native arm64-runner (publikt repo) - klustret är arm64 och QEMU-
+    # emulering av bun/nuxt-bygget tog >20 min.
+    runs-on: ubuntu-24.04-arm
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -30,9 +37,6 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Sätt upp QEMU
-        uses: docker/setup-qemu-action@v4
 
       - name: Sätt upp Buildx
         uses: docker/setup-buildx-action@v4

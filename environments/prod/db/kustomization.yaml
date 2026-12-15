@@ -4,11 +4,14 @@ kind: Kustomization
 resources:
   - postgres-cluster.yaml
   - atlas-schema.yaml
+  - db-seeds-job.yaml
 
 configMapGenerator:
   - name: matchmaker-db-schema
     files:
       - schema.sql
+      - triggers.sql
+      - seeds.sql
 
 generatorOptions:
   disableNameSuffixHash: true
