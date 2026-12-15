@@ -32,3 +32,9 @@ spec:
                 secretKeyRef:
                   name: matchmaker-db-app
                   key: uri
+          # NUXT_*-variabler för Telegram + SMS-gateway
+          # (runtimeConfig-överstyrning). envFrom måste ligga på
+          # samma nivå som env (här i containern).
+          envFrom:
+            - secretRef:
+                name: matchmaker-app-env
