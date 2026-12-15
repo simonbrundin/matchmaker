@@ -13,6 +13,7 @@ resources:
 - secrets
 - httproute.yaml
 - security-policy.yaml
+- db-backups.yaml
 patches:
 - path: patches/deployment.yaml
 - target:

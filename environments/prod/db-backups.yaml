@@ -1,0 +1,43 @@
+# Objektlagring för Barman Cloud-pluginen. Samma R2-bucket som de andra
+# apparna i klustret (plan-backups); varje databas får en egen sökväg.
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: matchmaker-db-backups
+spec:
+  retentionPolicy: "30d"
+  configuration:
+    destinationPath: s3://plan-backups/matchmaker-db
+    endpointURL: >-
+      https://eacb088cc62989f84cdcd8788a62d5ed.r2.cloudflarestorage.com
+    s3Credentials:
+      accessKeyId:
+        name: matchmaker-db-backup
+        key: ACCESS_KEY_ID
+      secretAccessKey:
+        name: matchmaker-db-backup
+        key: ACCESS_SECRET_KEY
+    wal:
+      compression: gzip
+    data:
+      compression: gzip
+---
+# Daglig base backup. WAL arkiveras kontinuerligt av barman; den här
+# körningen är startpunkten som point-in-time-recovery räknar från.
+# CNPG:s cron-format har sekunder som första fält - "0 45 2 * * *" är
+# alltså 02:45:00 (plan 02:00, stk 02:30).
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: matchmaker-db-daily
+spec:
+  cluster:
+    name: matchmaker-db
+  # En backup direkt när resursen skapas, så att det finns en färsk
+  # startpunkt utan att vänta till 02:45.
+  immediate: true
+  schedule: "0 45 2 * * *"
+  backupOwnerReference: self
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io

@@ -42,6 +42,16 @@ spec:
   monitoring:
     enablePodMonitor: true
 
+  # Backup till R2 via Barman Cloud-pluginen. Destination, nycklar och
+  # retention ligger i ObjectStore matchmaker-db-backups (db-backups.yaml).
+  backup:
+    target: prefer-standby
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: matchmaker-db-backups
+
   resources:
     requests:
       memory: "256Mi"
