@@ -1,0 +1,33 @@
+# OIDC-skydd på matchmaker.simonbrundin.com (samma mönster som longhorn/stk).
+#
+# Gäller HTTPRoute "app". Egen Zitadel-klient (appen "matchmaker" i projektet
+# "matchmaker", orgen simon-brundin-ab) med projectRoleCheck=true, så Zitadel
+# utfärdar bara token till användare som har en roll i projektet. Rollen
+# "viewer" är tilldelad simonbrundin.
+#
+# Klient-id/hemlighet ligger i environments/prod/secrets/oidc.enc.yaml
+# (SOPS-krypterad).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: matchmaker-oidc
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: app
+  oidc:
+    provider:
+      issuer: "https://auth.simonbrundin.com"
+    clientID: "404080202956671959"
+    clientSecret:
+      name: "matchmaker-oidc-client"
+    redirectURL: "https://matchmaker.simonbrundin.com/oauth2/callback"
+    logoutPath: "/logout"
+    refreshToken: true
+    forwardAccessToken: true
+    scopes:
+      - openid
+      - profile
+      - email
+      - urn:zitadel:iam:org:project:roles
