@@ -8,7 +8,17 @@ CREATE TABLE players (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     total_matches_played INTEGER NOT NULL DEFAULT 0,
-    last_contacted_at TIMESTAMPTZ
+    last_contacted_at TIMESTAMPTZ,
+    profile_image_url TEXT
+);
+
+-- Profilbilder (nedladdade bildbytes, t.ex. från Court22) hålls i en egen
+-- tabell så att spelarlistor inte drar med sig binärdata.
+CREATE TABLE player_images (
+    player_id UUID PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
+    content_type TEXT NOT NULL,
+    data BYTEA NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE wishlist_times (

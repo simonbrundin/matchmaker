@@ -17,6 +17,8 @@ interface Player {
   elo: number
   is_active: boolean
   total_matches_played: number
+  profile_image_url?: string | null
+  has_profile_image?: boolean
 }
 
 const players = ref<Player[]>([])
@@ -32,8 +34,8 @@ const selectedPlayerForMessages = ref<Player | null>(null)
 const friendsModal = ref()
 const playerSearchModal = ref()
 const friendsPlayer = ref<{ id: string; first_name: string; last_name: string | null; elo: number }>({ id: '', first_name: '', last_name: null, elo: 0 })
-const newPlayer = ref({ first_name: '', last_name: '', phone: '', elo: 1200 })
-const editData = reactive({ id: '', first_name: '', last_name: '', phone: '', elo: 1200, is_active: true })
+const newPlayer = ref<{ first_name: string; last_name: string; phone: string; elo: number; profile_image_url: string | null }>({ first_name: '', last_name: '', phone: '', elo: 1200, profile_image_url: null })
+const editData = reactive({ id: '', first_name: '', last_name: '', phone: '', elo: 1200, is_active: true, profile_image_url: null as string | null, has_profile_image: false })
 
 const columns: ColumnDef<Player>[] = [
   {
@@ -50,7 +52,14 @@ const columns: ColumnDef<Player>[] = [
           ? 'i-lucide-arrow-down'
           : 'i-lucide-arrow-up-down'
     }),
-    cell: ({ row }) => playerFullName(row.original)
+    cell: ({ row }) => h('div', { class: 'flex items-center gap-2' }, [
+      h(resolveComponent('UAvatar') as Component, {
+        src: row.original.has_profile_image ? `/api/admin/players/${row.original.id}/image` : undefined,
+        alt: playerFullName(row.original),
+        size: 'sm'
+      }),
+      h('span', playerFullName(row.original))
+    ])
   },
   {
     accessorKey: 'phone',
@@ -188,10 +197,12 @@ function onCourt22PlayerSelected(player: {
   firstName: string
   lastName: string
   phoneNumber: string | null
+  profileImage: string | null
 } | null) {
   if (!player) return
   newPlayer.value.first_name = player.firstName || player.displayName || ''
   newPlayer.value.last_name = player.lastName || ''
+  newPlayer.value.profile_image_url = player.profileImage || null
   if (player.phoneNumber) {
     const digits = player.phoneNumber.replace(/\D/g, '')
     newPlayer.value.phone = player.phoneNumber.startsWith('+')
@@ -209,11 +220,12 @@ async function addPlayer() {
       first_name: newPlayer.value.first_name,
       last_name: newPlayer.value.last_name || null,
       phone: newPlayer.value.phone,
-      elo: newPlayer.value.elo
+      elo: newPlayer.value.elo,
+      profile_image_url: newPlayer.value.profile_image_url
     }
   })
   showAddModal.value = false
-  newPlayer.value = { first_name: '', last_name: '', phone: '', elo: 1200 }
+  newPlayer.value = { first_name: '', last_name: '', phone: '', elo: 1200, profile_image_url: null }
   loadPlayers()
 }
 
@@ -231,6 +243,8 @@ function editPlayer(row: any) {
   editData.phone = player.phone != null ? String(player.phone) : ''
   editData.elo = player.elo != null ? Number(player.elo) : 1200
   editData.is_active = Boolean(player.is_active)
+  editData.profile_image_url = player.profile_image_url ?? null
+  editData.has_profile_image = Boolean(player.has_profile_image)
   showEditModal.value = true
 }
 
@@ -274,7 +288,8 @@ async function saveEdit() {
       last_name: editData.last_name || null,
       phone: editData.phone || null,
       elo: editData.elo,
-      is_active: editData.is_active
+      is_active: editData.is_active,
+      profile_image_url: editData.profile_image_url
     }
     await $fetch(`/api/admin/players/${editData.id}`, {
       method: 'PUT',
@@ -340,6 +355,14 @@ watch(sorting, () => {
               @click="playerSearchModal?.openModal()"
             />
           </div>
+          <div v-if="newPlayer.profile_image_url" class="flex items-center gap-3">
+            <img
+              :src="newPlayer.profile_image_url"
+              alt="Profilbild från Court22"
+              class="h-12 w-12 rounded-full object-cover"
+            >
+            <span class="text-xs text-muted">Profilbilden sparas med spelaren.</span>
+          </div>
           <UFormField label="Förnamn">
             <UInput v-model="newPlayer.first_name" placeholder="Förnamn" />
           </UFormField>
@@ -364,6 +387,14 @@ watch(sorting, () => {
     <UModal v-model:open="showEditModal" title="Redigera spelare">
       <template #body>
         <div class="space-y-4">
+          <div v-if="editData.has_profile_image" class="flex items-center gap-3">
+            <img
+              :src="`/api/admin/players/${editData.id}/image`"
+              alt="Profilbild"
+              class="h-12 w-12 rounded-full object-cover"
+            >
+            <span class="text-xs text-muted">Profilbild</span>
+          </div>
           <UFormField label="Förnamn">
             <UInput v-model="editData.first_name" placeholder="Förnamn" />
           </UFormField>

@@ -9,6 +9,7 @@ export interface Player {
   updated_at: string;
   total_matches_played: number;
   last_contacted_at: string | null;
+  profile_image_url?: string | null;
 }
 
 export interface WishlistTime {
@@ -157,7 +158,6 @@ export interface Booking extends BookingBase {
 
 export interface PlayerWithStats extends Player {
   win_rate?: number;
-  last_contacted_at?: string | null;
 }
 
 export interface InviteCandidate {
