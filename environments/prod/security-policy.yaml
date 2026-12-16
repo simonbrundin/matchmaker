@@ -7,6 +7,9 @@
 #
 # Klient-id/hemlighet ligger i environments/prod/secrets/oidc.enc.yaml
 # (SOPS-krypterad).
+#
+# Undantag: /api/webhook/sms har en egen publik HTTPRoute
+# (httproute-webhook.yaml) utan SecurityPolicy, samma mönster som /lunch i stk.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:

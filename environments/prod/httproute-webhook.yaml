@@ -1,0 +1,25 @@
+# Publik mottagare för inkommande SMS från SMS Gateway for Android
+# (sms-gate.app). SecurityPolicy matchmaker-oidc gäller bara HTTPRoute "app"
+# (PathPrefix /). Den här rutten har en mer specifik matchning och ingen
+# SecurityPolicy, så Envoy skickar /api/webhook/sms rakt till
+# matchmaker-service utan inloggning.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: app-webhook
+spec:
+  parentRefs:
+    - kind: Gateway
+      name: simons-gateway
+      namespace: envoy
+  hostnames:
+    - "matchmaker.simonbrundin.com"
+  rules:
+    - matches:
+        - path:
+            type: Exact
+            value: /api/webhook/sms
+      backendRefs:
+        - kind: Service
+          name: matchmaker-service
+          port: 80

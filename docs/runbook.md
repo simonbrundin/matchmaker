@@ -103,6 +103,10 @@ Dekrypt: `sops --decrypt environments/prod/secrets/<fil>.enc.yaml`.
   `oidc`.
 - **SMS/Telegram uteblir:** kontrollera `matchmaker-app-env` och loggarna;
   SMS-gatewayens uppsättning beskrivs i `docs/sms-gateway-setup.md`.
+- **Inkommande SMS når inte appen:** `/api/webhook/sms` har en egen publik
+  HTTPRoute (`app-webhook` i `environments/prod/httproute-webhook.yaml`) utan
+  OIDC – SecurityPolicy `matchmaker-oidc` gäller bara HTTPRoute `app`. Kolla att
+  webhooken är registrerad hos leverantören (`GET /3rdparty/v1/webhooks`).
 
 ## Eskalering
 

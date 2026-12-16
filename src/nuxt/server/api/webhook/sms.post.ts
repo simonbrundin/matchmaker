@@ -127,18 +127,62 @@ ${aiResult.shouldCreateUnavailability ? "⚠️ Vill skapa ledighet!" : ""}
   }
 }
 
+// ─── Payload parsing ─────────────────────────────────────────────────────────
+
+interface IncomingSms {
+  phoneNumber: string;
+  text: string;
+}
+
+// SMS Gateway for Android (sms-gate.app) skickar
+// { event: "sms:received", payload: { sender, message } } per SMS. Batch- och
+// äldre format har en messages-array; båda stöds.
+function parseIncomingMessages(body: any): IncomingSms[] | "ignored" | null {
+  const fromList = (list: any[]): IncomingSms[] =>
+    list
+      .map((m) => ({
+        phoneNumber: (m?.phoneNumber ?? m?.sender) as string,
+        text: (m?.text ?? m?.message) as string,
+      }))
+      .filter(
+        (m) =>
+          typeof m.phoneNumber === "string" && typeof m.text === "string",
+      );
+
+  if (Array.isArray(body?.messages)) return fromList(body.messages);
+  if (Array.isArray(body?.payload?.messages)) {
+    return fromList(body.payload.messages);
+  }
+
+  if (body?.event && body.event !== "sms:received") return "ignored";
+
+  if (body?.event === "sms:received" && body.payload) {
+    const phoneNumber = body.payload.sender ?? body.payload.phoneNumber;
+    const text = body.payload.message ?? body.payload.text;
+    if (typeof phoneNumber !== "string" || typeof text !== "string") {
+      return [];
+    }
+    return [{ phoneNumber, text }];
+  }
+
+  return null;
+}
+
 // ─── Handler ─────────────────────────────────────────────────────────────────
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
 
-  if (!body?.messages || !Array.isArray(body.messages)) {
+  const messages = parseIncomingMessages(body);
+  if (messages === null) {
     throw createError({ statusCode: 400, message: "Invalid payload" });
   }
+  if (messages === "ignored") {
+    return { success: true, ignored: true };
+  }
 
-  for (const msg of body.messages) {
-    const phoneNumber = msg.phoneNumber as string;
-    const text = msg.text as string;
+  for (const msg of messages) {
+    const { phoneNumber, text } = msg;
 
     // Check if this is a cashcard balance response
     const handled = await handleCashcardBalance(text, phoneNumber);

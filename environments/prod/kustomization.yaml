@@ -12,6 +12,7 @@ resources:
 - db
 - secrets
 - httproute.yaml
+- httproute-webhook.yaml
 - security-policy.yaml
 - db-backups.yaml
 patches:
