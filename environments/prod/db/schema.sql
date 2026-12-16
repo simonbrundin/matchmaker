@@ -219,3 +219,16 @@ CREATE INDEX idx_weekly_times_hall_time
     ON weekly_times(hall_id, day_of_week, time)
     WHERE is_active = TRUE;
 
+-- Idempotens för inkommande SMS-webhooks. SMS Gateway-appen kan leverera
+-- samma SMS mer än en gång (observerat 0,4 s isär); samma avsändare+text
+-- inom ett kort fönster behandlas bara en gång.
+CREATE TABLE webhook_events (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    sender TEXT NOT NULL,
+    text_hash TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_webhook_events_recent
+    ON webhook_events (sender, text_hash, created_at DESC);
+

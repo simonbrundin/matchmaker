@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { postgresPool } from "~~/server/lib/postgres";
 import { sendToAdmin } from "~~/server/lib/telegram";
 import { analyzeIncomingMessage } from "~~/server/lib/ai";
@@ -188,6 +189,48 @@ function parseIncomingMessages(body: any): IncomingSms[] | "ignored" | null {
   return null;
 }
 
+// SMS Gateway-appen kan leverera samma SMS mer än en gång (observerat 0,4 s
+// isär). Deduplicera på avsändare + textinnehåll inom ett kort fönster så att
+// spelarsvar/AI-förslag och cashcard-saldo inte dubbellagras.
+const WEBHOOK_DEDUPE_WINDOW_SECONDS = 60;
+
+async function claimWebhookEvent(
+  sender: string,
+  text: string,
+): Promise<boolean> {
+  const textHash = createHash("sha256").update(text).digest("hex");
+  const client = await postgresPool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+      [`${sender}:${textHash}`],
+    );
+    const existing = await client.query(
+      `SELECT 1 FROM webhook_events
+       WHERE sender = $1 AND text_hash = $2
+         AND created_at > NOW() - make_interval(secs => $3)
+       LIMIT 1`,
+      [sender, textHash, WEBHOOK_DEDUPE_WINDOW_SECONDS],
+    );
+    if (existing.rowCount) {
+      await client.query("ROLLBACK");
+      return false;
+    }
+    await client.query(
+      "INSERT INTO webhook_events (sender, text_hash) VALUES ($1, $2)",
+      [sender, textHash],
+    );
+    await client.query("COMMIT");
+    return true;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 // ─── Handler ─────────────────────────────────────────────────────────────────
 
 export default defineEventHandler(async (event) => {
@@ -205,6 +248,9 @@ export default defineEventHandler(async (event) => {
     const { phoneNumber, text } = msg;
 
     console.log(`[sms-webhook] ${phoneNumber}: ${text}`);
+
+    // Hoppa över dubbletter från SMS Gateway-appens dubbelleverans
+    if (!(await claimWebhookEvent(phoneNumber, text))) continue;
 
     // Check if this is a cashcard balance response
     const handled = await handleCashcardBalance(text, phoneNumber);
