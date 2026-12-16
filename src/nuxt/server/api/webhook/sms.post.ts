@@ -5,34 +5,51 @@ import { playerFullName } from "~/utils";
 
 // ─── Balance parsing ─────────────────────────────────────────────────────────
 
-function parseLycaBalance(text: string): { balance: number; currency: string } | null {
-  const sekMatch = text.match(
-    /(?:Saldo|saldo|Balance|balance)\s*[:.]?\s*(\d+[.,]\d{1,2})\s*(SEK|kr)?/i,
+function normalizeCurrency(currency?: string): string {
+  switch ((currency || "SEK").toUpperCase()) {
+    case "SEK":
+    case "KR":
+      return "SEK";
+    case "EUR":
+    case "€":
+      return "EUR";
+    case "USD":
+    case "$":
+      return "USD";
+    default:
+      return (currency || "SEK").toUpperCase();
+  }
+}
+
+function parseLycaBalance(
+  text: string,
+): { balance: number; currency: string } | null {
+  // Klarar "Saldo: 150.50 SEK", "Ditt saldo är 0 kr" och "0,00 SEK".
+  const saldoMatch = text.match(
+    /(?:Saldo|Balance)[^\d]{0,40}(\d+(?:[.,]\d{1,2})?)\s*(SEK|kr|EUR|€|USD|\$)?/i,
   );
-  if (sekMatch) {
+  if (saldoMatch?.[1]) {
     return {
-      balance: parseFloat(sekMatch[1].replace(",", ".")),
-      currency: "SEK",
+      balance: parseFloat(saldoMatch[1].replace(",", ".")),
+      currency: normalizeCurrency(saldoMatch[2]),
     };
   }
 
-  const genericMatch = text.match(/(\d+[.,]\d{1,2})\s*(SEK|kr|EUR|€|USD|\$)/i);
-  if (genericMatch) {
-    const currMap: Record<string, string> = {
-      SEK: "SEK",
-      kr: "SEK",
-      EUR: "EUR",
-      "€": "EUR",
-      USD: "USD",
-      "\$": "USD",
-    };
+  const genericMatch = text.match(
+    /(\d+(?:[.,]\d{1,2})?)\s*(SEK|kr|EUR|€|USD|\$)/i,
+  );
+  if (genericMatch?.[1] && genericMatch[2]) {
     return {
       balance: parseFloat(genericMatch[1].replace(",", ".")),
-      currency: currMap[genericMatch[2]] || "SEK",
+      currency: normalizeCurrency(genericMatch[2]),
     };
   }
 
   return null;
+}
+
+function normalizePhone(phone: string): string {
+  return phone.replace(/[^\d]/g, "");
 }
 
 async function handleCashcardBalance(
@@ -44,7 +61,10 @@ async function handleCashcardBalance(
   );
   const config = configResult.rows[0];
 
-  if (!config || phoneNumber !== config.shortcode) {
+  if (
+    !config ||
+    normalizePhone(phoneNumber) !== normalizePhone(config.shortcode)
+  ) {
     return false;
   }
 
@@ -183,6 +203,8 @@ export default defineEventHandler(async (event) => {
 
   for (const msg of messages) {
     const { phoneNumber, text } = msg;
+
+    console.log(`[sms-webhook] ${phoneNumber}: ${text}`);
 
     // Check if this is a cashcard balance response
     const handled = await handleCashcardBalance(text, phoneNumber);
