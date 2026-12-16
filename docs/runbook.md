@@ -1,0 +1,110 @@
+# Runbook: matchmaker
+
+System för att schemalägga och organisera padelmatcher - spelare, banor,
+återkommande tider, bokningar samt SMS- och Telegram-aviseringar.
+
+| | |
+|---|---|
+| URL | <https://matchmaker.simonbrundin.com> |
+| Namespace | `matchmaker` |
+| Flux-kustomization | `matchmaker` i `flux-system` (källa: `github.com/simonbrundin/matchmaker`) |
+| Manifests | `environments/prod` (bas i `environments/common`) |
+| CI | `.github/workflows/ci.yaml` |
+
+## Vad tjänsten gör
+
+Nuxt-appen kör som deployment `matchmaker` (2 replikor) på port 3000 med health
+på `/api/health`. Service `matchmaker-service:80` bakom HTTPRoute `app` via
+`simons-gateway` i namespace `envoy`. Inloggning sker med OIDC mot Zitadel
+(SecurityPolicy `matchmaker-oidc`), åtkomst styrs av roller i Zitadel-projektet
+`matchmaker` (rollen `viewer` är tilldelad `simonbrundin`).
+
+Appen skickar aviseringar via Telegram och en egen SMS-gateway. Externa
+bokningssystem (Court22, Matchi) integreras i `src/nuxt/server/lib/booking-systems.ts`.
+
+Deploymenten har `nodeSelector: kubernetes.io/arch: arm64` eftersom CI bygger
+en arm64-image - en podd på `worker-9` (amd64) ger `no match for platform`.
+
+## Deploy
+
+Push till `main` triggar `.github/workflows/ci.yaml` som bygger och publicerar
+`ghcr.io/simonbrundin/matchmaker` (linux/arm64) och sedan committar ny image-tagg
+i `environments/prod/kustomization.yaml` (`images[].newTag`) till `main`. Flux
+deployar ändringen.
+
+```bash
+flux get kustomization matchmaker --context admin@cluster1
+kubectl --context admin@cluster1 -n matchmaker get deploy,pods
+kubectl --context admin@cluster1 -n matchmaker logs deploy/matchmaker --tail=100
+```
+
+Efter manuell manifeständring:
+
+```bash
+flux reconcile kustomization matchmaker --with-source --context admin@cluster1
+```
+
+Flux-kustomizationen beror på `bootstrap` eftersom den behöver CRD:er från
+CloudNativePG, Atlas Operator och Gateway API.
+
+## Rollback
+
+Rulla tillbaka image-taggen i `environments/prod/kustomization.yaml` (eller
+`git revert` av bot-committen) och merga till `main`. Flux applicerar den
+föregående taggen och rullar deploymenten.
+
+## Databas och backup
+
+- CloudNativePG-kluster `matchmaker-db` i namespace `matchmaker`, 1 instans,
+  `storageClass: cnpg`, 2 Gi. Databas/ägare `matchmaker`.
+- Anslutningssträng: secret `matchmaker-db-app` (CNPG skapar den, nyckeln `uri`);
+  appen läser `DATABASE_URL` därifrån.
+- Schema och data: `environments/prod/db/schema.sql` appliceras av AtlasSchema;
+  `triggers.sql` och `seeds.sql` ingår i `matchmaker-db-schema`. Seed-jobbet
+  `db-seeds` kör SQL:en som Job.
+- Backup: `ObjectStore` `matchmaker-db-backups` -> `s3://plan-backups/matchmaker-db`
+  (R2, 30 dagar). `ScheduledBackup` `matchmaker-db-daily` 02:45
+  (`"0 45 2 * * *"`), WAL arkiveras kontinuerligt. Nycklarna ligger i secret
+  `matchmaker-db-backup`.
+- Återställning: se `infrastructure/docs/backup-och-aterstallning.md`.
+
+```bash
+kubectl --context admin@cluster1 -n matchmaker get clusters.postgresql.cnpg.io
+kubectl --context admin@cluster1 -n matchmaker get jobs
+kubectl --context admin@cluster1 -n matchmaker get objectstores,scheduledbackups
+```
+
+## Hemligheter
+
+SOPS-krypterade filer i `environments/prod/secrets/` (Flux dekrypterar med
+`sops-age`). Klartext ligger i 1Password.
+
+| Secret | Innehåll (namn) |
+|---|---|
+| `ghcr-secret` | image-pull-credentials till GHCR |
+| `oidc` | Zitadel-klientens client-id/hemlighet (secret `matchmaker-oidc-client`) |
+| `db-backup` | `ACCESS_KEY_ID`, `ACCESS_SECRET_KEY` för R2 |
+| `app-env` | Telegram- och SMS-gateway-inställningar (`NUXT_*`), läses via `envFrom` som `matchmaker-app-env` |
+
+Dekrypt: `sops --decrypt environments/prod/secrets/<fil>.enc.yaml`.
+
+## Felsökning
+
+- **Podd fastnar i Pending / ImagePull:** kontrollera `nodeSelector` (arm64) och
+  `kubernetes.io/arch` på noderna; `worker-9` är amd64.
+- **`/api/health` failar:** readiness/liveness mot `/api/health` på port 3000.
+  Kontrollera DB-anslutningen (`matchmaker-db-app`) och Atlas-jobbet.
+- **Saknade scheman eller kopplingar:** `kubectl -n matchmaker get jobs` visar
+  `db-seeds`; kör om Atlas-synken via
+  `flux reconcile kustomization matchmaker --with-source`.
+- **OIDC-loop eller 401:** redirect-URL är
+  `https://matchmaker.simonbrundin.com/oauth2/callback`, issuer
+  `https://auth.simonbrundin.com`. Kontrollera klienten i Zitadel och secret
+  `oidc`.
+- **SMS/Telegram uteblir:** kontrollera `matchmaker-app-env` och loggarna;
+  SMS-gatewayens uppsättning beskrivs i `docs/sms-gateway-setup.md`.
+
+## Eskalering
+
+Ägare: `simonbrundin`. Tier: 2. Se tjänstens sida i katalogen för status och
+beroenden.
