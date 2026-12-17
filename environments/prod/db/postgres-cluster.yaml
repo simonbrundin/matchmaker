@@ -7,7 +7,9 @@ metadata:
   name: matchmaker-db
   namespace: matchmaker
 spec:
-  instances: 1
+  # Tre instanser ger HA: en primary och två standbys; backupen
+  # (target prefer-standby) tas på en replik.
+  instances: 3
 
   postgresql:
     parameters:
