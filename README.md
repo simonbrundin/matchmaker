@@ -96,7 +96,11 @@ Variabler som behövs:
 - `DATABASE_URL` — PostgreSQL-anslutningssträng
 - `SMS_GATEWAY_URL`, `SMS_GATEWAY_USERNAME`, `SMS_GATEWAY_PASSWORD` — SMS-gateway
 - `TELEGRAM_BOT_TOKEN` — Telegram-bot
-- `OPENAI_API_KEY` — OpenAI (för AI-genererade svar)
+- `AGENTGATEWAY_URL`, `AGENTGATEWAY_MODEL` — klustrets LLM-gateway
+  (agentgateway, OpenAI-kompatibel `/v1`); alla AI-anrop går via den,
+  leverantörsnycklarna ligger i gatewayen. Prod använder den interna
+  servicen `agentgateway-proxy.agentgateway-system:80/v1` (publika
+  `agentgateway.simonbrundin.com` är OIDC-skyddad), dev LAN-LoadBalancern.
 - `ADMIN_TELEGRAM_CHAT_ID` — Admin-Telegram-chat för notiser
 
 ## Designbeslut

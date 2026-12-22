@@ -1,18 +1,29 @@
 import OpenAI from "openai";
 
-let openaiClient: OpenAI | null = null;
+const DEFAULT_AGENTGATEWAY_MODEL = "deepseek/deepseek-v4.1-flash";
 
-export function getOpenAIClient(): OpenAI {
-  if (!openaiClient) {
+let aiClient: OpenAI | null = null;
+
+export function getAIClient(): OpenAI {
+  if (!aiClient) {
     const config = useRuntimeConfig();
-    if (!config.openaiApiKey) {
-      throw new Error("OpenAI API key missing");
+    if (!config.agentgatewayUrl) {
+      throw new Error("Agentgateway URL missing (AGENTGATEWAY_URL)");
     }
-    openaiClient = new OpenAI({
-      apiKey: config.openaiApiKey as string,
+    // Alla modellanrop går via agentgateway - leverantörsnycklarna ligger i
+    // gatewayen, så ingen ingående nyckel krävs (OpenAI SDK kräver dock en
+    // icke-tom sträng).
+    aiClient = new OpenAI({
+      apiKey: (config.agentgatewayApiKey as string) || "unused",
+      baseURL: config.agentgatewayUrl as string,
     });
   }
-  return openaiClient;
+  return aiClient;
+}
+
+function getAIModel(): string {
+  const config = useRuntimeConfig();
+  return (config.agentgatewayModel as string) || DEFAULT_AGENTGATEWAY_MODEL;
 }
 
 export interface ParsedUnavailability {
@@ -54,7 +65,7 @@ export async function analyzeIncomingMessage(
   message: string,
   playerName: string,
 ): Promise<AIResponseSuggestion> {
-  const client = getOpenAIClient();
+  const client = getAIClient();
 
   let lastError: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -64,7 +75,7 @@ export async function analyzeIncomingMessage(
 
       const completion = await client.chat.completions.create(
         {
-          model: "gpt-4o-mini",
+          model: getAIModel(),
           messages: [
             { role: "system", content: SYSTEM_PROMPT },
             {
@@ -80,7 +91,7 @@ export async function analyzeIncomingMessage(
       clearTimeout(timeout);
 
   const content = completion.choices[0]?.message?.content;
-      if (!content) throw new Error("No response from OpenAI");
+      if (!content) throw new Error("No response from AI gateway");
 
       try {
         const parsed = JSON.parse(content);
@@ -123,7 +134,7 @@ export async function generateInviteMessage(
     shortRef = ` [Ref: ${bookingId.slice(-6).toUpperCase()}]`;
   }
 
-  const client = getOpenAIClient();
+  const client = getAIClient();
 
   let lastError: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -133,7 +144,7 @@ export async function generateInviteMessage(
 
       const completion = await client.chat.completions.create(
         {
-          model: "gpt-4o-mini",
+          model: getAIModel(),
           messages: [
             {
               role: "system",

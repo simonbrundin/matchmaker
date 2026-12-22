@@ -1,18 +1,20 @@
 ---
 title: AI-integration
-description: Hur GPT-4o-mini används för meddelandeanalys och generering
+description: Hur AI-modellen används för meddelandeanalys och generering
 ---
 
 # AI-integration
 
-Systemet använder **GPT-4o-mini** via OpenAI API för att analysera inkommande meddelanden och generera utgående inbjudningar.
+Systemet använder **deepseek/deepseek-v4.1-flash** via klustrets LLM-gateway
+(agentgateway, OpenAI-kompatibel `/v1`) för att analysera inkommande meddelanden och generera utgående inbjudningar.
 
 ## Konfiguration
 
 ### Miljövariabler
 
 ```bash
-OPENAI_API_KEY=sk-...
+AGENTGATEWAY_URL=http://10.10.10.104/v1
+AGENTGATEWAY_MODEL=deepseek/deepseek-v4.1-flash
 ```
 
 ### System-prompts
@@ -118,8 +120,8 @@ Om AI-analys misslyckas helt:
 
 | Uppgift | Modell | Kostnad |
 |---------|--------|---------|
-| Analys av inkommande | GPT-4o-mini | ~$0.0015/meddelande |
-| Generering av inbjudningar | GPT-4o-mini | ~$0.001/meddelande |
+| Analys av inkommande | deepseek/deepseek-v4.1-flash | gatewayens prislista |
+| Generering av inbjudningar | deepseek/deepseek-v4.1-flash | gatewayens prislista |
 
 ## Nästa steg
 

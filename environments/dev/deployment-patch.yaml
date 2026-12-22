@@ -23,3 +23,10 @@ spec:
             - name: DATABASE_URL
               value: >-
                 postgresql://matchmaker:matchmaker@postgres:5432/matchmaker
+            # Kind-klustret "dev" har ingen agentgateway; den nås via
+            # LAN-LoadBalancern för agentgateway-proxy (samma gateway som
+            # agentgateway.simonbrundin.com, men utan Envoys OIDC-skydd).
+            - name: NUXT_AGENTGATEWAY_URL
+              value: "http://10.10.10.104/v1"
+            - name: NUXT_AGENTGATEWAY_MODEL
+              value: "deepseek/deepseek-v4.1-flash"

@@ -32,6 +32,14 @@ spec:
                 secretKeyRef:
                   name: matchmaker-db-app
                   key: uri
+            # Alla modellanrop går via klustrets LLM-gateway (agentgateway).
+            # Publika agentgateway.simonbrundin.com är OIDC-skyddad (302 till
+            # Zitadel), så poddarna använder den interna servicen i stället -
+            # samma gateway, utan OIDC.
+            - name: NUXT_AGENTGATEWAY_URL
+              value: "http://agentgateway-proxy.agentgateway-system:80/v1"
+            - name: NUXT_AGENTGATEWAY_MODEL
+              value: "deepseek/deepseek-v4.1-flash"
           # NUXT_*-variabler för Telegram + SMS-gateway
           # (runtimeConfig-överstyrning). envFrom måste ligga på
           # samma nivå som env (här i containern).

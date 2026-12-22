@@ -42,7 +42,11 @@ export default defineNuxtConfig({
     smsGatewayUsername: process.env.SMS_GATEWAY_USERNAME,
     smsGatewayPassword: process.env.SMS_GATEWAY_PASSWORD,
     telegramBotToken: process.env.TELEGRAM_BOT_TOKEN,
-    openaiApiKey: process.env.OPENAI_API_KEY,
+    // Alla modellanrop går via agentgateway (OpenAI-kompatibel /v1).
+    agentgatewayUrl: process.env.AGENTGATEWAY_URL,
+    agentgatewayModel:
+      process.env.AGENTGATEWAY_MODEL || "deepseek/deepseek-v4.1-flash",
+    agentgatewayApiKey: process.env.AGENTGATEWAY_API_KEY,
     adminTelegramChatId: process.env.ADMIN_TELEGRAM_CHAT_ID,
   },
 
