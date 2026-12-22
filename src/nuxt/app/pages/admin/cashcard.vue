@@ -22,6 +22,25 @@ const saveMessage = ref('')
 const checkMessage = ref('')
 const manualBalance = ref('')
 const manualCurrency = ref('SEK')
+const topupCode = ref('')
+const isToppingUp = ref(false)
+const topupMessage = ref('')
+
+const tankaLycaPackages = [
+  {
+    label: 'Fast Pris 59 kr – fria samtal & SMS (30 dagar)',
+    url: 'https://tankalyca.se/fastpris-nationell',
+  },
+  {
+    label: 'Fast Pris 85 kr – 4 GB + fria samtal & SMS (30 dagar)',
+    url: 'https://tankalyca.se/fastpris-smart-m',
+  },
+  {
+    label: 'Saldo 50 kr – giltigt 365 dagar',
+    url: 'https://tankalyca.se/standard-50',
+  },
+]
+const ALL_PACKAGES_URL = 'https://tankalyca.se/paket'
 
 const form = ref({
   phone_number: '',
@@ -143,6 +162,63 @@ async function submitManualBalance() {
 }
 
 onMounted(loadData)
+
+function openExternal(url: string) {
+  window.open(url, '_blank', 'noopener,noreferrer')
+}
+
+async function waitForBalanceUpdate(
+  previousCheckedAt: string | null,
+): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 4000))
+  try {
+    await $fetch('/api/admin/cashcard/check', { method: 'POST' })
+  } catch (error) {
+    console.error('Kunde inte begära saldokontroll:', error)
+  }
+
+  for (let attempt = 0; attempt < 8; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 3000))
+    try {
+      const data: any = await $fetch('/api/admin/cashcard/balance')
+      if (data?.balance && data.balance.checked_at !== previousCheckedAt) {
+        balance.value = data.balance
+        topupMessage.value = 'Klart! Saldot är uppdaterat.'
+        return
+      }
+    } catch (error) {
+      console.error('Kunde inte hämta saldo:', error)
+    }
+  }
+
+  topupMessage.value =
+    'Värdekoden är skickad, men saldot har inte uppdaterats automatiskt än – tryck "Kolla saldo" om en stund.'
+}
+
+async function submitTopup() {
+  if (!topupCode.value.trim()) {
+    topupMessage.value = 'Klistra in värdekoden från TankaLyca-SMS:et först.'
+    return
+  }
+
+  isToppingUp.value = true
+  topupMessage.value = ''
+  const previousCheckedAt = balance.value?.checked_at ?? null
+
+  try {
+    const data: any = await $fetch('/api/admin/cashcard/topup', {
+      method: 'POST',
+      body: { code: topupCode.value },
+    })
+    topupCode.value = ''
+    topupMessage.value = data.message || 'Värdekoden skickad!'
+    void waitForBalanceUpdate(previousCheckedAt)
+  } catch (e: any) {
+    topupMessage.value = `Fel: ${e.data?.message || e.message || 'Kunde inte lösa in värdekoden'}`
+  } finally {
+    isToppingUp.value = false
+  }
+}
 </script>
 
 <template>
@@ -241,6 +317,64 @@ onMounted(loadData)
         </div>
       </UCard>
     </div>
+
+    <!-- Top up with TankaLyca -->
+    <UCard class="mt-6">
+      <template #header>💳 Fyll på med TankaLyca</template>
+      <div class="space-y-5">
+        <div>
+          <h3 class="text-sm font-medium mb-2">1. Köp värdebevis med Swish</h3>
+          <p class="text-sm text-muted mb-3">
+            Öppna TankaLyca, ange ditt Swish-nummer och godkänn betalningen i Swish-appen.
+            PIN-koden skickas via SMS till ditt Swish-nummer.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <UButton
+              v-for="pkg in tankaLycaPackages"
+              :key="pkg.url"
+              variant="outline"
+              icon="i-lucide-external-link"
+              :label="pkg.label"
+              @click="openExternal(pkg.url)"
+            />
+            <UButton
+              variant="ghost"
+              icon="i-lucide-list"
+              label="Alla paket"
+              @click="openExternal(ALL_PACKAGES_URL)"
+            />
+          </div>
+        </div>
+
+        <div class="border-t pt-4">
+          <h3 class="text-sm font-medium mb-2">2. Lös in PIN-koden</h3>
+          <p class="text-sm text-muted mb-3">
+            Klistra in PIN-koden från SMS:et. Appen skickar
+            <code class="bg-muted px-1 rounded">TOPUP &lt;PIN&gt;</code>
+            till {{ form.shortcode || '3535' }} via SMS-gatewayen och uppdaterar saldot.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <UInput
+              v-model="topupCode"
+              placeholder="Värdekod / PIN"
+              class="min-w-[220px]"
+              :disabled="isToppingUp"
+              @keyup.enter="submitTopup"
+            />
+            <UButton :loading="isToppingUp" icon="i-lucide-send" @click="submitTopup">
+              Lös in värdekod
+            </UButton>
+          </div>
+          <p
+            v-if="topupMessage"
+            class="text-sm mt-3"
+            :class="topupMessage.startsWith('Fel') ? 'text-red-500' : 'text-green-500'"
+          >
+            {{ topupMessage }}
+          </p>
+        </div>
+      </div>
+    </UCard>
 
     <!-- Webhook Info -->
     <UCard class="mt-6">

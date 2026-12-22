@@ -88,6 +88,25 @@ SOPS-krypterade filer i `environments/prod/secrets/` (Flux dekrypterar med
 
 Dekrypt: `sops --decrypt environments/prod/secrets/<fil>.enc.yaml`.
 
+## Kontantkort och påfyllning (TankaLyca)
+
+Admin-sidan **Kontantkort** (`/admin/cashcard`) visar saldo, kan skicka
+saldo-/paketförfrågningar och innehåller nu korts **Fyll på med TankaLyca**:
+
+1. Knapparna öppnar TankaLyca (Swish-betalning): Fast Pris 59 kr (fria samtal &
+   SMS, 30 dagar), 4 GB 85 kr, saldo 50 kr (365 dagar) eller alla paket. Betalar
+   man med Swish skickar TankaLyca PIN-koden via SMS till Swish-numret.
+2. PIN-koden klistras in i appen och `POST /api/admin/cashcard/topup` skickar
+   `TOPUP <PIN>` till shortcoden i `cashcard_config` (3535) via SMS-gatewayens
+   telefon. Appen skickar sedan en saldokontroll och uppdaterar saldot när
+   svaret kommer via `/api/webhook/sms`.
+
+Lyca bytte 1 december SMS-självhjälpskoder (USSD fungerar inte efter 2G/3G-
+avstängningen): `BAL` = saldo, `TOPUP <PIN>` = värdekod, `BUNDLE` = paket,
+`<Bundle Code>` = aktivera paket, allt till 3535. `cashcard_config.check_command`
+är `SALDO` sedan tidigare; byt till `BAL` i inställningarna om saldosvaret
+uteblir. Voucher-koden loggas bara maskerad (sista 4 tecken).
+
 ## Felsökning
 
 - **Podd fastnar i Pending / ImagePull:** kontrollera `nodeSelector` (arm64) och
