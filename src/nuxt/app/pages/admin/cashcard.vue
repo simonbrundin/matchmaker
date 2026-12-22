@@ -1,6 +1,21 @@
 <script setup lang="ts">
 definePageMeta({ layout: 'default' })
 
+interface GatewayDeviceStatus {
+  name: string | null
+  state: string | null
+  lastSeen: string | null
+  online: boolean
+}
+
+interface SmsGatewayStatus {
+  hasConnection?: boolean
+  connectionError?: string
+  gatewayOnline?: boolean
+  pendingMessages?: number
+  device?: GatewayDeviceStatus | null
+}
+
 const config = ref<{
   phone_number: string
   check_command: string
@@ -25,6 +40,7 @@ const manualCurrency = ref('SEK')
 const topupCode = ref('')
 const isToppingUp = ref(false)
 const topupMessage = ref('')
+const gatewayStatus = ref<SmsGatewayStatus | null>(null)
 
 const tankaLycaPackages = [
   {
@@ -47,13 +63,6 @@ const form = ref({
   check_command: '',
   shortcode: ''
 })
-
-const columns = [
-  { id: 'checked_at', key: 'checked_at', label: 'Datum' },
-  { id: 'balance', key: 'balance', label: 'Saldo' },
-  { id: 'currency', key: 'currency', label: 'Valuta' },
-  { id: 'raw_response', key: 'raw_response', label: 'Rådata' }
-]
 
 async function loadData() {
   isLoading.value = true
@@ -95,11 +104,36 @@ async function saveConfig() {
 }
 
 async function checkBalance() {
-  isChecking.value = true
   checkMessage.value = ''
+  await loadSmsStatus()
+
+  if (
+    gatewayStatus.value?.hasConnection &&
+    gatewayStatus.value?.gatewayOnline === false
+  ) {
+    checkMessage.value = offlineGatewayMessage()
+    return
+  }
+
+  isChecking.value = true
+  const previousCheckedAt = balance.value?.checked_at ?? null
+
   try {
-    const data: any = await $fetch('/api/admin/cashcard/check', { method: 'POST' })
+    const data: any = await $fetch('/api/admin/cashcard/check', {
+      method: 'POST',
+    })
     checkMessage.value = data.message || 'Saldo-förfrågan skickad!'
+
+    const updated = await pollForBalanceUpdate(previousCheckedAt)
+    await loadSmsStatus()
+
+    if (updated) {
+      checkMessage.value = 'Saldo uppdaterat!'
+    } else if (gatewayStatus.value?.gatewayOnline === false) {
+      checkMessage.value = offlineGatewayMessage()
+    } else {
+      checkMessage.value = `${checkMessage.value} Inget svar från Lyca än – försök igen om en stund.`
+    }
   } catch (e: any) {
     checkMessage.value = `Fel: ${e.message || 'Kunde inte skicka förfrågan'}`
   } finally {
@@ -161,10 +195,67 @@ async function submitManualBalance() {
   }
 }
 
-onMounted(loadData)
+onMounted(() => {
+  void loadData()
+  void loadSmsStatus()
+})
+
+async function loadSmsStatus() {
+  try {
+    gatewayStatus.value = await $fetch<SmsGatewayStatus>(
+      '/api/admin/sms/status',
+    )
+  } catch (error) {
+    console.error('Kunde inte hämta SMS-gateway-status:', error)
+  }
+}
+
+function formatLastSeen(value: string): string {
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return value
+  return new Intl.DateTimeFormat('sv-SE', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+  }).format(parsed)
+}
+
+function offlineGatewayMessage(): string {
+  const device = gatewayStatus.value?.device
+  const seen = device?.lastSeen ? formatLastSeen(device.lastSeen) : null
+  const pending = gatewayStatus.value?.pendingMessages
+  const pendingText = pending && pending > 0 ? ` ${pending} SMS väntar i kön.` : ''
+  return `SMS-gateway-telefonen verkar offline${seen ? ` (senast sedd ${seen})` : ''}. Öppna SMS Gateway-appen på telefonen (SSE Only / Online) så skickas väntande SMS.${pendingText}`
+}
+
+function isErrorMessage(message: string): boolean {
+  return (
+    message.startsWith('Fel') ||
+    message.startsWith('SMS-gateway') ||
+    message.includes('Inget svar')
+  )
+}
 
 function openExternal(url: string) {
   window.open(url, '_blank', 'noopener,noreferrer')
+}
+
+async function pollForBalanceUpdate(
+  previousCheckedAt: string | null,
+  attempts = 6,
+): Promise<boolean> {
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 3000))
+    try {
+      const data: any = await $fetch('/api/admin/cashcard/balance')
+      if (data?.balance && data.balance.checked_at !== previousCheckedAt) {
+        balance.value = data.balance
+        return true
+      }
+    } catch (error) {
+      console.error('Kunde inte hämta saldo:', error)
+    }
+  }
+  return false
 }
 
 async function waitForBalanceUpdate(
@@ -177,22 +268,17 @@ async function waitForBalanceUpdate(
     console.error('Kunde inte begära saldokontroll:', error)
   }
 
-  for (let attempt = 0; attempt < 8; attempt++) {
-    await new Promise((resolve) => setTimeout(resolve, 3000))
-    try {
-      const data: any = await $fetch('/api/admin/cashcard/balance')
-      if (data?.balance && data.balance.checked_at !== previousCheckedAt) {
-        balance.value = data.balance
-        topupMessage.value = 'Klart! Saldot är uppdaterat.'
-        return
-      }
-    } catch (error) {
-      console.error('Kunde inte hämta saldo:', error)
-    }
-  }
+  const updated = await pollForBalanceUpdate(previousCheckedAt)
+  await loadSmsStatus()
 
-  topupMessage.value =
-    'Värdekoden är skickad, men saldot har inte uppdaterats automatiskt än – tryck "Kolla saldo" om en stund.'
+  if (updated) {
+    topupMessage.value = 'Klart! Saldot är uppdaterat.'
+  } else if (gatewayStatus.value?.gatewayOnline === false) {
+    topupMessage.value = offlineGatewayMessage()
+  } else {
+    topupMessage.value =
+      'Värdekoden är skickad, men saldot har inte uppdaterats automatiskt än – tryck "Kolla saldo" om en stund.'
+  }
 }
 
 async function submitTopup() {
@@ -201,8 +287,18 @@ async function submitTopup() {
     return
   }
 
-  isToppingUp.value = true
   topupMessage.value = ''
+  await loadSmsStatus()
+
+  if (
+    gatewayStatus.value?.hasConnection &&
+    gatewayStatus.value?.gatewayOnline === false
+  ) {
+    topupMessage.value = offlineGatewayMessage()
+    return
+  }
+
+  isToppingUp.value = true
   const previousCheckedAt = balance.value?.checked_at ?? null
 
   try {
@@ -227,6 +323,19 @@ async function submitTopup() {
       <h1 class="text-2xl font-bold">Kontantkort</h1>
       <p class="text-muted">Hantera Lyca Mobile-inställningar och saldo</p>
     </div>
+
+    <div
+      v-if="gatewayStatus?.hasConnection && gatewayStatus.gatewayOnline === false"
+      class="mb-6 rounded-lg border border-yellow-500/40 bg-yellow-500/10 p-3 text-sm"
+    >
+      ⚠️ {{ offlineGatewayMessage() }}
+    </div>
+    <p
+      v-else-if="gatewayStatus?.hasConnection && gatewayStatus.gatewayOnline"
+      class="mb-6 text-sm text-green-600"
+    >
+      ✅ SMS-gateway online{{ gatewayStatus.device?.name ? ` (${gatewayStatus.device.name})` : '' }}<span v-if="gatewayStatus.pendingMessages"> – {{ gatewayStatus.pendingMessages }} väntande SMS</span>
+    </p>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <!-- Settings Card -->
@@ -262,10 +371,10 @@ async function submitTopup() {
             <UButton size="xs" :loading="isChecking" variant="ghost" @click="checkBundleOption('2')">2</UButton>
           </div>
           
-          <p v-if="saveMessage" class="text-sm" :class="saveMessage.startsWith('Fel') ? 'text-red-500' : 'text-green-500'">
+          <p v-if="saveMessage" class="text-sm" :class="isErrorMessage(saveMessage) ? 'text-red-500' : 'text-green-500'">
             {{ saveMessage }}
           </p>
-          <p v-if="checkMessage" class="text-sm" :class="checkMessage.startsWith('Fel') ? 'text-red-500' : 'text-green-500'">
+          <p v-if="checkMessage" class="text-sm" :class="isErrorMessage(checkMessage) ? 'text-red-500' : 'text-green-500'">
             {{ checkMessage }}
           </p>
         </div>
@@ -368,7 +477,7 @@ async function submitTopup() {
           <p
             v-if="topupMessage"
             class="text-sm mt-3"
-            :class="topupMessage.startsWith('Fel') ? 'text-red-500' : 'text-green-500'"
+            :class="isErrorMessage(topupMessage) ? 'text-red-500' : 'text-green-500'"
           >
             {{ topupMessage }}
           </p>

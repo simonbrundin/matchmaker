@@ -1,4 +1,5 @@
 import { getSetting } from "./app-settings";
+import type { SMSDevice } from "./sms-gateway-status";
 
 export interface SMSMessage {
   id: string;
@@ -96,6 +97,19 @@ export class SMSGatewayClient {
       if (!result) return [];
       if (Array.isArray(result)) return result;
       if (Array.isArray(result.messages)) return result.messages;
+      return [];
+    } catch {
+      return [];
+    }
+  }
+
+  async listDevices(): Promise<SMSDevice[]> {
+    try {
+      const result = await this.request<
+        SMSDevice[] | { devices?: SMSDevice[] }
+      >("/3rdparty/v1/devices");
+      if (Array.isArray(result)) return result;
+      if (Array.isArray(result?.devices)) return result.devices;
       return [];
     } catch {
       return [];

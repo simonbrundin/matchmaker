@@ -126,6 +126,16 @@ uteblir. Voucher-koden loggas bara maskerad (sista 4 tecken).
   HTTPRoute (`app-webhook` i `environments/prod/httproute-webhook.yaml`) utan
   OIDC – SecurityPolicy `matchmaker-oidc` gäller bara HTTPRoute `app`. Kolla att
   webhooken är registrerad hos leverantören (`GET /3rdparty/v1/webhooks`).
+- **"Kolla saldo" ger inget nytt saldo / SMS fastnar som Pending:** SMS-gateway-
+  telefonen (HUAWEI/FIG-LX1) måste ha en levande SSE-anslutning. Enheten i
+  sms-gate.app kan visa `state: Active` även när `lastSeen` är gammal – appen
+  räknar som offline efter 5 min utan ny `lastSeen` och visar en varning på
+  Kontantkort-sidan. Öppna SMS Gateway-appen på telefonen (Cloud Server, SSE
+  Only + Online) så skickas köade SMS (inkl. `TOPUP <PIN>` och `SALDO`). Kolla
+  statusen med `GET /api/admin/sms/status` (innehåller `pendingMessages`,
+  `gatewayOnline`, `device.lastSeen`). Lycas nya SMS-koder är `BAL` (saldo),
+  `TOPUP <PIN>` (värdekod), `BUNDLE` och `<Bundle Code>` till 3535; om `SALDO`
+  inte ger svar kan kommandot bytas till `BAL` i inställningarna.
 
 ## Eskalering
 

@@ -1,4 +1,10 @@
+import { defineEventHandler } from "h3";
+import { useRuntimeConfig } from "#imports";
 import { getSMSClient } from "~~/server/lib/sms-gateway";
+import {
+  summarizeGatewayDevices,
+  type GatewayDeviceStatus,
+} from "~~/server/lib/sms-gateway-status";
 import { getSetting } from "~~/server/lib/app-settings";
 
 interface StatusResponse {
@@ -9,6 +15,9 @@ interface StatusResponse {
   hasConnection?: boolean;
   connectionError?: string;
   lastMessage?: any;
+  pendingMessages?: number;
+  gatewayOnline?: boolean;
+  device?: GatewayDeviceStatus | null;
 }
 
 export default defineEventHandler(async (): Promise<StatusResponse> => {
@@ -31,7 +40,7 @@ export default defineEventHandler(async (): Promise<StatusResponse> => {
       if (dbUsername) {
         usernamePreview =
           dbUsername.length > 8
-            ? dbUsername.slice(0, 4) + "..." + dbUsername.slice(-4)
+            ? `${dbUsername.slice(0, 4)}...${dbUsername.slice(-4)}`
             : dbUsername;
       }
     }
@@ -50,7 +59,7 @@ export default defineEventHandler(async (): Promise<StatusResponse> => {
       if (config.smsGatewayUsername) {
         const user = config.smsGatewayUsername as string;
         usernamePreview =
-          user.length > 8 ? user.slice(0, 4) + "..." + user.slice(-4) : user;
+          user.length > 8 ? `${user.slice(0, 4)}...${user.slice(-4)}` : user;
       }
     } catch {
       return { hasUrl, hasCredentials, url, usernamePreview };
@@ -63,8 +72,15 @@ export default defineEventHandler(async (): Promise<StatusResponse> => {
 
   try {
     const client = await getSMSClient();
-    const messages = await client.listMessages(1);
+    const messages = await client.listMessages(10);
     const lastMessage = messages.length > 0 ? messages[0] : null;
+    const pendingMessages = messages.filter((message: any) => {
+      const state = String(message.state ?? message.status ?? "").toLowerCase();
+      return state === "pending" || state === "queued";
+    }).length;
+    const devices = await client.listDevices();
+    const summary = summarizeGatewayDevices(devices);
+
     return {
       hasUrl,
       hasCredentials,
@@ -72,6 +88,9 @@ export default defineEventHandler(async (): Promise<StatusResponse> => {
       usernamePreview,
       hasConnection: true,
       lastMessage,
+      pendingMessages,
+      gatewayOnline: summary.online,
+      device: summary.device,
     };
   } catch (err: any) {
     connectionError = err.message || "Unknown error";
