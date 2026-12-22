@@ -114,8 +114,10 @@ pengarna ligger i paketet. Admin-sidan visar därför ett **Aktivt paket – fri
 SMS**-kort med antal dagar kvar och giltigt t.o.m.-datum:
 
 - Knappen **Hämta paketstatus** anropar `POST /api/admin/cashcard/package`,
-  som skickar SMS `Paket` till 3535, väntar 5 s och skickar `2` (menyvalet
-  National Unlimited).
+  som skickar SMS `Paket` till 3535. När Lycas meny-SMS kommer in
+  (`...choose a Bundle from the list...`) svarar webhooken automatiskt `2`
+  (National Unlimited) via SMS-gatewayen. Klienten pollar i upp till ~40 s
+  eftersom Lycas svar kan ta 10–20 s.
 - Lyca svarar t.ex. `Paketnamn: National Unlimited` / `Nationella minuter &
   SMS: Unlimited` / `Giltig till : 20-01-2027 .`. Webhooken parsar svaret
   (`parseLycaPackageStatus`), sparar det i `app_settings` under

@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import { createError, defineEventHandler, readBody } from "h3";
 import { postgresPool } from "~~/server/lib/postgres";
+import { getSMSClient } from "~~/server/lib/sms-gateway";
 import { sendToAdmin } from "~~/server/lib/telegram";
 import { analyzeIncomingMessage } from "~~/server/lib/ai";
 import { getBookingService } from "~~/server/lib/booking";
 import { buildSuggestionKeyboard } from "~~/server/lib/ai-suggestions";
 import {
+  isLycaBundleMenu,
   parseLycaPackageStatus,
   savePackageStatus,
 } from "~~/server/lib/cashcard-package";
@@ -89,6 +91,21 @@ async function handleCashcardBalance(
       sendToAdmin(
         `📦 Paketstatus uppdaterad: ${packageStatus.packageName ?? "Paket"} – giltigt t.o.m. ${packageStatus.validUntil}`,
       ).catch(() => {});
+      return true;
+    }
+    if (isLycaBundleMenu(text)) {
+      try {
+        const smsClient = await getSMSClient();
+        await smsClient.sendMessage(config.shortcode, "2", {
+          skipPhoneValidation: true,
+        });
+        console.log("[sms-webhook] Lyca-paketmeny mottagen – skickade '2'");
+      } catch (error) {
+        console.error(
+          "[sms-webhook] Kunde inte skicka '2' som svar på Lyca-paketmenyn:",
+          error,
+        );
+      }
       return true;
     }
     return false;

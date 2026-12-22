@@ -5,7 +5,6 @@ import { getSMSClient } from "./sms-gateway";
 export const PACKAGE_STATUS_SETTING_KEY = "cashcard_package_status";
 const PACKAGE_STATUS_DESCRIPTION =
   "Senaste paketstatus från Lyca (SMS Paket→2)";
-const MENU_DELAY_MS = 5000;
 const SHORTCODE_FALLBACK = "3535";
 
 export class CashcardPackageError extends Error {
@@ -32,7 +31,6 @@ export interface PackageStatusView extends StoredPackageStatus {
 
 export interface PackageRequestDeps {
   sendSms?: (phoneNumber: string, text: string) => Promise<void>;
-  delay?: (ms: number) => Promise<void>;
 }
 
 export function parseLycaPackageStatus(
@@ -67,6 +65,13 @@ export function parseLycaPackageStatus(
     raw: text,
     receivedAt,
   };
+}
+
+export function isLycaBundleMenu(text: string): boolean {
+  return (
+    /choose a Bundle from the list/i.test(text) &&
+    /National Unlimited/i.test(text)
+  );
 }
 
 function dateStringInStockholm(now: Date): string {
@@ -154,33 +159,24 @@ async function resolveShortcode(): Promise<string> {
 }
 
 /**
- * Hämtar paketstatus från Lyca: skickar "Paket" (meny) och efter några
- * sekunder "2" (National Unlimited). Svaret kommer via SMS-webhooken och
- * sparas med parseLycaPackageStatus().
+ * Begär paketstatus från Lyca genom att skicka "Paket" till 3535. När
+ * meny-SMS:et kommer in svarar webhooken automatiskt "2" (National
+ * Unlimited) och det efterföljande paketsvaret sparas.
  */
 export async function requestPackageStatus(
   deps: PackageRequestDeps = {},
 ): Promise<{ success: true; message: string }> {
   const shortcode = await resolveShortcode();
-  const delay =
-    deps.delay ??
-    ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-
-  const send = async (text: string): Promise<void> => {
-    if (deps.sendSms) {
-      await deps.sendSms(shortcode, text);
-      return;
-    }
-    const smsClient = await getSMSClient();
-    await smsClient.sendMessage(shortcode, text, {
-      skipPhoneValidation: true,
-    });
-  };
 
   try {
-    await send("Paket");
-    await delay(MENU_DELAY_MS);
-    await send("2");
+    if (deps.sendSms) {
+      await deps.sendSms(shortcode, "Paket");
+    } else {
+      const smsClient = await getSMSClient();
+      await smsClient.sendMessage(shortcode, "Paket", {
+        skipPhoneValidation: true,
+      });
+    }
   } catch (error) {
     console.error(
       "[cashcard-package] Kunde inte skicka paketförfrågan:",

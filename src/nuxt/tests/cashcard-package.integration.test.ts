@@ -38,26 +38,17 @@ dbDescribe("cashcard package (DB)", () => {
     expect(view?.daysRemaining).toBe(30);
   });
 
-  test("requestPackageStatus skickar Paket och 2 med paus emellan", async () => {
+  test("requestPackageStatus skickar Paket till shortcode", async () => {
     const sent: Array<{ number: string; text: string }> = [];
-    const delays: number[] = [];
 
     const result = await requestPackageStatus({
       sendSms: async (number, text) => {
         sent.push({ number, text });
       },
-      delay: async (ms) => {
-        delays.push(ms);
-      },
     });
 
     expect(result.success).toBe(true);
-    expect(sent).toEqual([
-      { number: "3535", text: "Paket" },
-      { number: "3535", text: "2" },
-    ]);
-    expect(delays).toHaveLength(1);
-    expect(delays[0]).toBeGreaterThan(0);
+    expect(sent).toEqual([{ number: "3535", text: "Paket" }]);
   });
 
   test("SMS-fel ger 500", async () => {
@@ -67,7 +58,6 @@ dbDescribe("cashcard package (DB)", () => {
         sendSms: async () => {
           throw new Error("SMS Gateway error");
         },
-        delay: async () => {},
       });
     } catch (error) {
       caught = error;

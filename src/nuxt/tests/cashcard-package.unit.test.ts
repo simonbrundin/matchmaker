@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   daysRemaining,
+  isLycaBundleMenu,
   parseLycaPackageStatus,
 } from "../server/lib/cashcard-package";
 
@@ -50,5 +51,23 @@ describe("daysRemaining", () => {
     expect(daysRemaining("2027-01-20", new Date("2027-01-21T10:00:00Z"))).toBe(
       0,
     );
+  });
+});
+
+describe("isLycaBundleMenu", () => {
+  test("identifierar Lycas paketmeny", () => {
+    expect(
+      isLycaBundleMenu(
+        "Dear 46769734169 kindly choose a Bundle from the list, Reply 1) Data 5GB Reply 2) National Unlimited else reply 0) to exit.",
+      ),
+    ).toBe(true);
+  });
+
+  test.each([
+    "Dear Subscriber, Your transaction is expired. please try again...!",
+    "Paketnamn: National Unlimited ",
+    "Dear Subscriber, you have already given request in progress.",
+  ])("returnerar false för %p", (text) => {
+    expect(isLycaBundleMenu(text)).toBe(false);
   });
 });

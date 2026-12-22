@@ -193,7 +193,7 @@ async function checkPackage() {
 
 async function pollForPackageUpdate(
   previousReceivedAt: string | null,
-  attempts = 8,
+  attempts = 16,
 ): Promise<boolean> {
   for (let attempt = 0; attempt < attempts; attempt++) {
     await new Promise((resolve) => setTimeout(resolve, 2500))
