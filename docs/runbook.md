@@ -147,15 +147,17 @@ SMS**-kort med antal dagar kvar och giltigt t.o.m.-datum:
   OIDC – SecurityPolicy `matchmaker-oidc` gäller bara HTTPRoute `app`. Kolla att
   webhooken är registrerad hos leverantören (`GET /3rdparty/v1/webhooks`).
 - **"Kolla saldo" ger inget nytt saldo / SMS fastnar som Pending:** SMS-gateway-
-  telefonen (HUAWEI/FIG-LX1) måste ha en levande SSE-anslutning. Enheten i
-  sms-gate.app kan visa `state: Active` även när `lastSeen` är gammal – appen
-  räknar som offline efter 5 min utan ny `lastSeen` och visar en varning på
-  Kontantkort-sidan. Öppna SMS Gateway-appen på telefonen (Cloud Server, SSE
-  Only + Online) så skickas köade SMS (inkl. `TOPUP <PIN>` och `SALDO`). Kolla
-  statusen med `GET /api/admin/sms/status` (innehåller `pendingMessages`,
-  `gatewayOnline`, `device.lastSeen`). Lycas nya SMS-koder är `BAL` (saldo),
-  `TOPUP <PIN>` (värdekod), `BUNDLE` och `<Bundle Code>` till 3535; om `SALDO`
-  inte ger svar kan kommandot bytas till `BAL` i inställningarna.
+  telefonen (HUAWEI/FIG-LX1) måste ha en levande SSE-anslutning. `state: Active`
+  och gammal `lastSeen` betyder inte offline – `lastSeen` uppdateras bara när
+  enheten hanterar SMS. Appen räknar som offline först när ett SMS legat kvar
+  som `Pending` längre än 15 s och visar då en varning på Kontantkort-sidan.
+  Öppna SMS Gateway-appen på telefonen (Cloud Server, SSE Only + Online) så
+  skickas köade SMS (inkl. `TOPUP <PIN>` och `SALDO`). Kolla statusen med
+  `GET /api/admin/sms/status` (innehåller `pendingMessages`, `gatewayOnline`,
+  `oldestPendingAt`, `device.state`, `device.lastSeen`). Lycas nya SMS-koder är
+  `BAL` (saldo), `TOPUP <PIN>` (värdekod), `BUNDLE` och `<Bundle Code>` till
+  3535; om `SALDO` inte ger svar kan kommandot bytas till `BAL` i
+  inställningarna.
 
 ## Eskalering
 

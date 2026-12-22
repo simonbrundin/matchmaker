@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { summarizeGatewayDevices } from "../server/lib/sms-gateway-status";
+import {
+  summarizeGatewayDevices,
+  summarizeGatewayHealth,
+} from "../server/lib/sms-gateway-status";
 
 const NOW = Date.parse("2026-12-22T20:12:00Z");
 
@@ -79,5 +82,52 @@ describe("summarizeGatewayDevices", () => {
       online: false,
       device: null,
     });
+  });
+});
+
+describe("summarizeGatewayHealth", () => {
+  const devices = [
+    {
+      name: "HUAWEI/FIG-LX1",
+      state: "Active",
+      lastSeen: "2026-12-22T19:00:00Z",
+    },
+  ];
+
+  test("online när senaste Pending är färsk", () => {
+    const health = summarizeGatewayHealth(
+      devices,
+      [{ state: "Pending", createdAt: "2026-12-22T20:11:55Z" }],
+      NOW,
+    );
+
+    expect(health.gatewayOnline).toBe(true);
+    expect(health.pendingMessages).toBe(1);
+    expect(health.stalePending).toBe(false);
+  });
+
+  test("offline när Pending är äldre än 15 sekunder", () => {
+    const health = summarizeGatewayHealth(
+      devices,
+      [{ state: "Pending", createdAt: "2026-12-22T20:11:30Z" }],
+      NOW,
+    );
+
+    expect(health.gatewayOnline).toBe(false);
+    expect(health.stalePending).toBe(true);
+    expect(health.oldestPendingAt).toBe("2026-12-22T20:11:30.000Z");
+  });
+
+  test("online med Active-enhet trots gammal lastSeen när kön är tom", () => {
+    const health = summarizeGatewayHealth(devices, [], NOW);
+
+    expect(health.gatewayOnline).toBe(true);
+    expect(health.pendingMessages).toBe(0);
+  });
+
+  test("offline utan enheter", () => {
+    const health = summarizeGatewayHealth([], [], NOW);
+    expect(health.gatewayOnline).toBe(false);
+    expect(health.device).toBeNull();
   });
 });

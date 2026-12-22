@@ -2,7 +2,7 @@ import { defineEventHandler } from "h3";
 import { useRuntimeConfig } from "#imports";
 import { getSMSClient } from "~~/server/lib/sms-gateway";
 import {
-  summarizeGatewayDevices,
+  summarizeGatewayHealth,
   type GatewayDeviceStatus,
 } from "~~/server/lib/sms-gateway-status";
 import { getSetting } from "~~/server/lib/app-settings";
@@ -18,6 +18,7 @@ interface StatusResponse {
   pendingMessages?: number;
   gatewayOnline?: boolean;
   device?: GatewayDeviceStatus | null;
+  oldestPendingAt?: string | null;
 }
 
 export default defineEventHandler(async (): Promise<StatusResponse> => {
@@ -74,12 +75,8 @@ export default defineEventHandler(async (): Promise<StatusResponse> => {
     const client = await getSMSClient();
     const messages = await client.listMessages(10);
     const lastMessage = messages.length > 0 ? messages[0] : null;
-    const pendingMessages = messages.filter((message: any) => {
-      const state = String(message.state ?? message.status ?? "").toLowerCase();
-      return state === "pending" || state === "queued";
-    }).length;
     const devices = await client.listDevices();
-    const summary = summarizeGatewayDevices(devices);
+    const health = summarizeGatewayHealth(devices, messages);
 
     return {
       hasUrl,
@@ -88,9 +85,10 @@ export default defineEventHandler(async (): Promise<StatusResponse> => {
       usernamePreview,
       hasConnection: true,
       lastMessage,
-      pendingMessages,
-      gatewayOnline: summary.online,
-      device: summary.device,
+      pendingMessages: health.pendingMessages,
+      gatewayOnline: health.gatewayOnline,
+      device: health.device,
+      oldestPendingAt: health.oldestPendingAt,
     };
   } catch (err: any) {
     connectionError = err.message || "Unknown error";
