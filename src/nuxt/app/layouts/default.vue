@@ -24,6 +24,10 @@ const links = [[{
   icon: 'i-lucide-message-circle',
   to: '/admin/messages'
 }, {
+  label: 'Inkorgen',
+  icon: 'i-lucide-inbox',
+  to: '/admin/inbox'
+}, {
   label: 'Återkommande tider',
   icon: 'i-lucide-repeat',
   to: '/admin/weekly-times'

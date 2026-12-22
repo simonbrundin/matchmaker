@@ -1,7 +1,15 @@
 import { createHash } from "node:crypto";
+import { createError, defineEventHandler, readBody } from "h3";
 import { postgresPool } from "~~/server/lib/postgres";
 import { sendToAdmin } from "~~/server/lib/telegram";
 import { analyzeIncomingMessage } from "~~/server/lib/ai";
+import { getBookingService } from "~~/server/lib/booking";
+import { buildSuggestionKeyboard } from "~~/server/lib/ai-suggestions";
+import {
+  findPlayerByPhone,
+  handleIncomingPlayerSms,
+  type IncomingReplyOutcome,
+} from "~~/server/lib/player-responses";
 import { playerFullName } from "~/utils";
 
 // ─── Balance parsing ─────────────────────────────────────────────────────────
@@ -85,47 +93,103 @@ async function handleCashcardBalance(
   return true;
 }
 
+function formatBookingReplyNote(outcome: IncomingReplyOutcome): string {
+  const target = outcome.target;
+  if (!target || !outcome.response) return "";
+
+  const time = target.scheduledTime.slice(0, 5);
+  const roleLabel = target.role === "host" ? "värd" : "spelare";
+  const lines = [
+    `🗓️ Svar på bokning ${target.scheduledDate} ${time} (${roleLabel}):`,
+  ];
+
+  if (target.role === "host") {
+    lines.push(
+      outcome.hostConfirmed
+        ? "✅ Värden har bekräftat"
+        : `Värden svarade ${outcome.response}`,
+    );
+  } else {
+    lines.push(`Spelaren svarade ${outcome.response} → ${outcome.playerStatus}`);
+  }
+
+  if (outcome.bookingConfirmed) {
+    lines.push(
+      `🎉 Bokningen är nu fullbemannad (${outcome.confirmedCount}/4)`,
+    );
+  }
+
+  return lines.join("\n");
+}
+
+async function notifyBookingConfirmed(
+  outcome: IncomingReplyOutcome,
+): Promise<void> {
+  if (!outcome.bookingConfirmed || !outcome.target) return;
+
+  try {
+    const bookingService = getBookingService();
+    const booking = await bookingService.getBookingWithPlayers(
+      outcome.target.bookingId,
+    );
+    if (booking) await bookingService.notifyAllPlayers(booking);
+  } catch (error) {
+    console.error(
+      `[sms-webhook] Kunde inte skicka bekräftelse för bokning ${outcome.target.bookingId}:`,
+      error,
+    );
+  }
+}
+
 async function processPlayerMessage(
   phoneNumber: string,
   text: string,
 ): Promise<void> {
-  // Find player by phone
-  const playerResult = await postgresPool.query(
-    `SELECT * FROM players WHERE phone = $1`,
-    [phoneNumber],
-  );
-  const player = playerResult.rows[0];
+  const player = await findPlayerByPhone(phoneNumber);
+  if (!player) return; // Don't notify for unknown numbers
 
-  if (!player) {
-    return; // Don't notify for unknown numbers
-  }
+  const outcome = await handleIncomingPlayerSms(player.id, text);
+  await notifyBookingConfirmed(outcome);
 
-  // Record incoming message
-  await postgresPool.query(
-    `INSERT INTO messages (player_id, direction, content)
-     VALUES ($1, 'incoming', $2)`,
-    [player.id, text],
-  );
+  const bookingNote = formatBookingReplyNote(outcome);
 
   try {
     const aiResult = await analyzeIncomingMessage(text, playerFullName(player));
 
-    await postgresPool.query(
+    const suggestionResult = await postgresPool.query<{ id: string }>(
       `INSERT INTO ai_response_suggestions (player_id, incoming_message, ai_suggested_response, ai_confidence)
-       VALUES ($1, $2, $3, $4)`,
+       VALUES ($1, $2, $3, $4)
+       RETURNING id`,
       [player.id, text, aiResult.response, aiResult.confidence],
     );
+    const suggestionId = suggestionResult.rows[0]?.id;
 
-    const messageForAdmin = `
+    const messageForAdmin = [
+      bookingNote,
+      `
 📱 Svar från ${playerFullName(player)} (${phoneNumber}):
 "${text}"
 
 🤖 AI-förslag: "${aiResult.response}"
 Konfidens: ${(aiResult.confidence * 100).toFixed(0)}%
 ${aiResult.shouldCreateUnavailability ? "⚠️ Vill skapa ledighet!" : ""}
-    `.trim();
+    `.trim(),
+    ]
+      .filter(Boolean)
+      .join("\n\n");
 
-    await sendToAdmin(messageForAdmin);
+    const sentMessage = await sendToAdmin(
+      messageForAdmin,
+      suggestionId
+        ? { reply_markup: buildSuggestionKeyboard(suggestionId) }
+        : undefined,
+    );
+    if (suggestionId && sentMessage) {
+      await postgresPool.query(
+        `UPDATE ai_response_suggestions SET telegram_message_id = $1 WHERE id = $2`,
+        [sentMessage.message_id, suggestionId],
+      );
+    }
 
     if (aiResult.shouldCreateUnavailability && aiResult.unavailability) {
       const { startDate, endDate, reason } = aiResult.unavailability;
@@ -143,7 +207,12 @@ ${aiResult.shouldCreateUnavailability ? "⚠️ Vill skapa ledighet!" : ""}
   } catch (error) {
     console.error(`[sms-webhook] AI analysis failed for ${phoneNumber}:`, error);
     await sendToAdmin(
-      `❌ AI-analys misslyckades för ${playerFullName(player)}: ${text}`,
+      [
+        `❌ AI-analys misslyckades för ${playerFullName(player)}: ${text}`,
+        bookingNote,
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
     );
   }
 }

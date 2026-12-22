@@ -31,11 +31,17 @@ Spelare  ──────►  SMS Gateway  ──────►  Webhook  ─
 
 1. **SMS Gateway for Android** tar emot SMS från spelare
 2. **Webhook** skickar till `/api/webhook/sms`
-3. **Validering** - payload måste innehålla `messages`-array
-4. **Telefonnummer-lookup** - slå upp spelare i databasen
-5. **Spara meddelande** i `messages`-tabellen
-6. **AI-analys** via GPT-4o-mini
-7. **Telegram-notis** till admin med sammanfattning
+3. **Validering** - payload normaliseras (sms-gate.app-event eller `messages`-array)
+4. **Telefonnummer-lookup** - slå upp spelare i databasen (exakt eller normaliserat nummer)
+5. **Svarsh analys** - texten tolkas som `ja`, `nej` eller `kanske` och appliceras på spelarens senaste obesvarade inbjudan:
+   - värdens `ja` sätter `bookings.host_confirmed`
+   - inbjuden spelares svar uppdaterar `booked_players.response/status/responded_at`
+   - fyra `ja` bekräftar bokningen (`bookings.status = 'confirmed'`) och bekräftelse-SMS skickas
+   - utgående inbjudningar markeras med `response` och `response_received_at`
+6. **Spara meddelande** i `messages`-tabellen (kopplat till bokningen när ett svar matchats)
+7. **AI-analys** via GPT-4o-mini
+8. **Telegram-notis** till admin med sammanfattning (inkl. vad svaret gjorde med bokningen) och knappar **✅ Godkänn** / **❌ Avvisa** för AI-förslaget
+9. **Beslut** tas i Telegram eller i inkorgen (`/admin/inbox`): godkänt svar skickas som SMS och sparas som utgående meddelande
 
 ### AI-analys av inkommande
 
@@ -61,6 +67,13 @@ GPT-4o-mini analyserar meddelandet och returnerar:
 | "Kan inte imorgon" | "Ok, ingen fara!" | 95% |
 | "Kan du spela på torsdag?" | "Ja, det passar bra! Jag bjuder in dig till torsdag!" | 88% |
 | "Vad gäller med nästa vecka?" | "Låt mig kolla lediga tider och återkommer!" | 72% |
+
+### Godkännande av AI-förslag
+
+- Webhooken skickar AI-förslaget till admin-chatten i Telegram med inline-knappar **✅ Godkänn** och **❌ Avvisa**; `telegram_message_id` sparas på förslaget.
+- Telegram-polling startas i produktionsprocessen (`server/plugins/telegram.ts`) och styrs av en Postgres advisory lock så att bara en av replikorna pollar. Knapptryckningar accepteras bara från admin-chatten.
+- Samma beslut kan tas i admin-inkorgen `/admin/inbox`, där inkommande SMS och AI-förslag listas och svaret kan redigeras innan det skickas.
+- Beslutet sparas i `ai_response_suggestions.approved` (`true`/`false`); ett redan hanterat förslag kan inte hanteras igen (409).
 
 ---
 
