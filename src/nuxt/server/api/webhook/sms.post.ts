@@ -2,10 +2,9 @@ import { createHash } from "node:crypto";
 import { createError, defineEventHandler, readBody } from "h3";
 import { postgresPool } from "~~/server/lib/postgres";
 import { getSMSClient } from "~~/server/lib/sms-gateway";
-import { sendToAdmin } from "~~/server/lib/telegram";
+import { notifyAdmin } from "~~/server/lib/push-notifications";
 import { analyzeIncomingMessage } from "~~/server/lib/ai";
 import { getBookingService } from "~~/server/lib/booking";
-import { buildSuggestionKeyboard } from "~~/server/lib/ai-suggestions";
 import {
   isLycaBundleMenu,
   parseLycaPackageStatus,
@@ -88,9 +87,10 @@ async function handleCashcardBalance(
     const packageStatus = parseLycaPackageStatus(text);
     if (packageStatus) {
       await savePackageStatus(packageStatus);
-      sendToAdmin(
+      await notifyAdmin(
         `📦 Paketstatus uppdaterad: ${packageStatus.packageName ?? "Paket"} – giltigt t.o.m. ${packageStatus.validUntil}`,
-      ).catch(() => {});
+        { title: "Paketstatus uppdaterad", url: "/admin/cashcard" },
+      );
       return true;
     }
     if (isLycaBundleMenu(text)) {
@@ -117,9 +117,10 @@ async function handleCashcardBalance(
     [parsed.balance, parsed.currency, text],
   );
 
-  sendToAdmin(
+  await notifyAdmin(
     `💳 Cashcard-saldo uppdaterat: ${parsed.balance.toFixed(2)} ${parsed.currency}\n\`${text}\``,
-  ).catch(() => {});
+    { title: "Cashcard-saldo uppdaterat", url: "/admin/cashcard" },
+  );
 
   return true;
 }
@@ -187,13 +188,11 @@ async function processPlayerMessage(
   try {
     const aiResult = await analyzeIncomingMessage(text, playerFullName(player));
 
-    const suggestionResult = await postgresPool.query<{ id: string }>(
+    await postgresPool.query(
       `INSERT INTO ai_response_suggestions (player_id, incoming_message, ai_suggested_response, ai_confidence)
-       VALUES ($1, $2, $3, $4)
-       RETURNING id`,
+       VALUES ($1, $2, $3, $4)`,
       [player.id, text, aiResult.response, aiResult.confidence],
     );
-    const suggestionId = suggestionResult.rows[0]?.id;
 
     const messageForAdmin = [
       bookingNote,
@@ -209,18 +208,10 @@ ${aiResult.shouldCreateUnavailability ? "⚠️ Vill skapa ledighet!" : ""}
       .filter(Boolean)
       .join("\n\n");
 
-    const sentMessage = await sendToAdmin(
-      messageForAdmin,
-      suggestionId
-        ? { reply_markup: buildSuggestionKeyboard(suggestionId) }
-        : undefined,
-    );
-    if (suggestionId && sentMessage) {
-      await postgresPool.query(
-        `UPDATE ai_response_suggestions SET telegram_message_id = $1 WHERE id = $2`,
-        [sentMessage.message_id, suggestionId],
-      );
-    }
+    await notifyAdmin(messageForAdmin, {
+      title: `Nytt SMS från ${playerFullName(player)}`,
+      url: "/admin/inbox",
+    });
 
     if (aiResult.shouldCreateUnavailability && aiResult.unavailability) {
       const { startDate, endDate, reason } = aiResult.unavailability;
@@ -231,19 +222,21 @@ ${aiResult.shouldCreateUnavailability ? "⚠️ Vill skapa ledighet!" : ""}
         [player.id, startDate, endDate, reason || "AI-genererad"],
       );
 
-      await sendToAdmin(
+      await notifyAdmin(
         `✅ Lade till ledighet för ${playerFullName(player)}: ${startDate} - ${endDate}`,
+        { title: "Ledighet tillagd", url: "/admin/players" },
       );
     }
   } catch (error) {
     console.error(`[sms-webhook] AI analysis failed for ${phoneNumber}:`, error);
-    await sendToAdmin(
+    await notifyAdmin(
       [
         `❌ AI-analys misslyckades för ${playerFullName(player)}: ${text}`,
         bookingNote,
       ]
         .filter(Boolean)
         .join("\n\n"),
+      { title: "AI-analys misslyckades", url: "/admin/inbox" },
     );
   }
 }

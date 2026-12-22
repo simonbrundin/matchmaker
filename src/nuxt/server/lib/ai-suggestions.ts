@@ -27,10 +27,6 @@ export interface SuggestionDecisionDeps {
   sendSms?: (phone: string, text: string) => Promise<void>;
 }
 
-export interface SuggestionKeyboard {
-  inline_keyboard: Array<Array<{ text: string; callback_data: string }>>;
-}
-
 export interface SuggestionListRow {
   id: string;
   player_id: string;
@@ -39,7 +35,6 @@ export interface SuggestionListRow {
   ai_confidence: number;
   approved: boolean | null;
   created_at: string;
-  telegram_message_id: number | null;
   player: {
     id: string;
     first_name: string;
@@ -58,43 +53,6 @@ interface SuggestionWithPlayer {
 }
 
 /**
- * Tolkar callback_data från AI-förslagets Telegram-knappar.
- */
-export function parseSuggestionCallback(
-  data: string,
-): { action: "approve" | "reject"; suggestionId: string } | null {
-  const match = /^suggestion:(approve|reject):(.+)$/.exec(data);
-  if (!match) return null;
-
-  const suggestionId = match[2]?.trim() ?? "";
-  if (!suggestionId || suggestionId.includes(":")) return null;
-
-  return {
-    action: match[1] === "approve" ? "approve" : "reject",
-    suggestionId,
-  };
-}
-
-export function buildSuggestionKeyboard(
-  suggestionId: string,
-): SuggestionKeyboard {
-  return {
-    inline_keyboard: [
-      [
-        {
-          text: "✅ Godkänn",
-          callback_data: `suggestion:approve:${suggestionId}`,
-        },
-        {
-          text: "❌ Avvisa",
-          callback_data: `suggestion:reject:${suggestionId}`,
-        },
-      ],
-    ],
-  };
-}
-
-/**
  * Listar AI-förslag med spelarinformation. Väntande förslag (approved IS NULL)
  * visas först, därefter senast skapade.
  */
@@ -110,7 +68,6 @@ export async function listSuggestions(
        s.ai_confidence,
        s.approved,
        s.created_at,
-       s.telegram_message_id,
        json_build_object(
          'id', p.id,
          'first_name', p.first_name,

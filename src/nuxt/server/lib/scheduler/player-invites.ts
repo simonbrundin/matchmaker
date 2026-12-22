@@ -3,7 +3,7 @@
  */
 
 import { postgresPool } from "../postgres";
-import { sendToAdmin } from "../telegram";
+import { notifyAdmin } from "../push-notifications";
 import { isHallAvailable } from "../booking-systems";
 import { generateInviteMessage } from "../ai";
 import { getBookingService } from "../booking";
@@ -28,7 +28,7 @@ export async function sendPlayerInvites(
 ): Promise<void> {
   const bookingService = getBookingService();
 
-  await sendToAdmin(`📨 Spelarinbjudningar (runda ${round})...`);
+  await notifyAdmin(`📨 Spelarinbjudningar (runda ${round})...`);
 
   const weeklyTimes = await fetchWeeklyTimesForDay(dayNum);
   if (weeklyTimes.length === 0) return;
@@ -62,14 +62,14 @@ async function processBookingForPlayerInvites(
   const confirmedCount = countConfirmedPlayers(booking);
   if (confirmedCount >= TARGET_PLAYERS) {
     await markBookingConfirmed(booking.id);
-    await sendToAdmin(`🎉 ${dateStr} ${wt.time} fullbemannad!`);
+    await notifyAdmin(`🎉 ${dateStr} ${wt.time} fullbemannad!`);
     return;
   }
 
   // Check hall availability
   const gate = await isHallAvailable(wt.hall_id, dateStr, wt.time);
   if (!gate.ok) {
-    await sendToAdmin(
+    await notifyAdmin(
       `⏸ Skippade spelarinbjudningar ${dateStr} ${wt.time} — ${gate.reason ?? "bokningssystem otillgängligt"}`,
     );
     return;

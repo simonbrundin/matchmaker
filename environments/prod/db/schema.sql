@@ -232,3 +232,15 @@ CREATE TABLE webhook_events (
 CREATE INDEX idx_webhook_events_recent
     ON webhook_events (sender, text_hash, created_at DESC);
 
+-- Web Push-prenumerationer (VAPID). En rad per webbläsare/enhet som slagit på
+-- notiser i admin-appen. Endpointen är unik per enhet.
+CREATE TABLE push_subscriptions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    endpoint TEXT UNIQUE NOT NULL,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_push_subscriptions_created ON push_subscriptions(created_at);

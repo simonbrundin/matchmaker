@@ -1,6 +1,6 @@
 import { postgresPool } from "~~/server/lib/postgres";
 import { getSMSClient } from "~~/server/lib/sms-gateway";
-import { sendToAdmin } from "~~/server/lib/telegram";
+import { notifyAdmin } from "~~/server/lib/push-notifications";
 
 const MAX_DAYS_SINCE_INVITE = 4;
 const MAX_MESSAGES_PER_DAY = 3;
@@ -84,7 +84,7 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  await sendToAdmin(`📨 Skickade ${messagesSent} uppföljningsmeddelanden`);
+  await notifyAdmin(`📨 Skickade ${messagesSent} uppföljningsmeddelanden`);
 
   return {
     success: true,

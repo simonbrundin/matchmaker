@@ -3,7 +3,7 @@
  */
 
 import type { SMSGatewayClient } from "../sms-gateway";
-import { sendToAdmin } from "../telegram";
+import { notifyAdmin } from "../push-notifications";
 import { recordOutgoingMessage } from "./weekly-times";
 
 const SLEEP_BETWEEN_SMS_MS = 1000;
@@ -20,7 +20,7 @@ export async function sendHostInvitation(
 ): Promise<void> {
   await smsClient.sendMessage(phone, message);
   await recordOutgoingMessage(bookingId, playerId, message, 1);
-  await sendToAdmin(`📨 Värdinbjudan skickad`);
+  await notifyAdmin(`📨 Värdinbjudan skickad`);
 }
 
 /**
@@ -35,7 +35,7 @@ export async function sendHostReminder(
 ): Promise<void> {
   await smsClient.sendMessage(phone, message);
   await recordOutgoingMessage(bookingId, playerId, message, 2);
-  await sendToAdmin(`📨 Påminnelse skickad`);
+  await notifyAdmin(`📨 Påminnelse skickad`);
 }
 
 /**

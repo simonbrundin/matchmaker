@@ -30,3 +30,14 @@ spec:
               value: "http://10.10.10.104/v1"
             - name: NUXT_AGENTGATEWAY_MODEL
               value: "deepseek/deepseek-v4.1-flash"
+            # Web Push (VAPID) i dev. Nycklarna är med avsikt i klartext:
+            # dev är kastbar och Tilt applicerar overlayen med kubectl
+            # kustomize utan SOPS. Prod har egen nyckel i
+            # environments/prod/secrets/app-env.enc.yaml.
+            - name: NUXT_PUSH_VAPID_PUBLIC_KEY
+              value: "BMd7NQdrof2vPT2BkRoGmbBOJMMT1xcV7yOv9r-GgaQq5ODgcW\
+                MLSxLLheMPEZO85zyYtFdNXU_GdvNIlQ3JvT0"
+            - name: NUXT_PUSH_VAPID_PRIVATE_KEY
+              value: "6S02YYjCkfQTER1NF3Q0LEoI3CymNczSlDHczikcop4"
+            - name: NUXT_PUSH_VAPID_SUBJECT
+              value: "mailto:admin@simonbrundin.com"

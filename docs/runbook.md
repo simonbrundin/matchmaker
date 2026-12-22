@@ -1,7 +1,7 @@
 # Runbook: matchmaker
 
 System för att schemalägga och organisera padelmatcher - spelare, banor,
-återkommande tider, bokningar samt SMS- och Telegram-aviseringar.
+återkommande tider, bokningar samt SMS- och Web Push-aviseringar.
 
 | | |
 |---|---|
@@ -19,7 +19,7 @@ på `/api/health`. Service `matchmaker-service:80` bakom HTTPRoute `app` via
 (SecurityPolicy `matchmaker-oidc`), åtkomst styrs av roller i Zitadel-projektet
 `matchmaker` (rollen `viewer` är tilldelad `simonbrundin`).
 
-Appen skickar aviseringar via Telegram och en egen SMS-gateway. Externa
+Appen skickar aviseringar via Web Push och en egen SMS-gateway. Externa
 bokningssystem (Court22, Matchi) integreras i `src/nuxt/server/lib/booking-systems.ts`.
 
 Deploymenten har `nodeSelector: kubernetes.io/arch: arm64` eftersom CI bygger
@@ -46,6 +46,17 @@ flux reconcile kustomization matchmaker --with-source --context admin@cluster1
 
 Flux-kustomizationen beror på `bootstrap` eftersom den behöver CRD:er från
 CloudNativePG, Atlas Operator och Gateway API.
+
+## Notiser (Web Push)
+
+Admin får push-notiser i webbläsaren (Web Push med VAPID + service worker
+`public/sw.js`) i stället för Telegram. Prenumerationerna sparas i tabellen
+`push_subscriptions` (AtlasSchema), en rad per enhet. Slå på/av per enhet och
+skicka testnotis under `/admin/notiser`; på iPhone krävs att appen ligger på
+hemskärmen (iOS 16.4+). Nycklarna ligger i secret `matchmaker-app-env` som
+`NUXT_PUSH_VAPID_PUBLIC_KEY`, `NUXT_PUSH_VAPID_PRIVATE_KEY` och
+`NUXT_PUSH_VAPID_SUBJECT`. Den publika nyckeln ges ut via
+`GET /api/admin/push/status`.
 
 ## Rollback
 
@@ -84,7 +95,7 @@ SOPS-krypterade filer i `environments/prod/secrets/` (Flux dekrypterar med
 | `ghcr-secret` | image-pull-credentials till GHCR |
 | `oidc` | Zitadel-klientens client-id/hemlighet (secret `matchmaker-oidc-client`) |
 | `db-backup` | `ACCESS_KEY_ID`, `ACCESS_SECRET_KEY` för R2 |
-| `app-env` | Telegram- och SMS-gateway-inställningar (`NUXT_*`), läses via `envFrom` som `matchmaker-app-env` |
+| `app-env` | SMS-gateway- och Web Push-inställningar (`NUXT_*`), läses via `envFrom` som `matchmaker-app-env` |
 
 Dekrypt: `sops --decrypt environments/prod/secrets/<fil>.enc.yaml`.
 
@@ -121,7 +132,7 @@ SMS**-kort med antal dagar kvar och giltigt t.o.m.-datum:
 - Lyca svarar t.ex. `Paketnamn: National Unlimited` / `Nationella minuter &
   SMS: Unlimited` / `Giltig till : 20-01-2027 .`. Webhooken parsar svaret
   (`parseLycaPackageStatus`), sparar det i `app_settings` under
-  `cashcard_package_status` och skickar en Telegram-notis.
+  `cashcard_package_status` och skickar en push-notis.
 - `GET /api/admin/cashcard/balance` returnerar `package` med `daysRemaining`
   (svensk kalenderdag, inklusive idag). Topup-flödet begär paketstatus
   automatiskt när saldot uppdaterats.
@@ -140,8 +151,13 @@ SMS**-kort med antal dagar kvar och giltigt t.o.m.-datum:
   `https://matchmaker.simonbrundin.com/oauth2/callback`, issuer
   `https://auth.simonbrundin.com`. Kontrollera klienten i Zitadel och secret
   `oidc`.
-- **SMS/Telegram uteblir:** kontrollera `matchmaker-app-env` och loggarna;
+- **SMS/push uteblir:** kontrollera `matchmaker-app-env` och loggarna;
   SMS-gatewayens uppsättning beskrivs i `docs/sms-gateway-setup.md`.
+  Push-notiser kräver att minst en enhet slagit på notiser under
+  `/admin/notiser` (på iPhone: appen på hemskärmen, iOS 16.4+) samt
+  `NUXT_PUSH_VAPID_PUBLIC_KEY`, `NUXT_PUSH_VAPID_PRIVATE_KEY` och
+  `NUXT_PUSH_VAPID_SUBJECT` i `matchmaker-app-env`. Testa via
+  `/api/admin/push/status` och `POST /api/admin/push/test`.
 - **Inkommande SMS når inte appen:** `/api/webhook/sms` har en egen publik
   HTTPRoute (`app-webhook` i `environments/prod/httproute-webhook.yaml`) utan
   OIDC – SecurityPolicy `matchmaker-oidc` gäller bara HTTPRoute `app`. Kolla att

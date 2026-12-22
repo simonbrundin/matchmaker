@@ -20,14 +20,14 @@ Feature: Booking System
     Then the response status should be 200
     And the response body should have field "bookings"
 
-  Scenario: Telegram approve-response accepts valid request
-    When I send a POST request to "/api/telegram/approve-response" with body:
+  Scenario: Suggestion decision accepts valid request
+    When I send a POST request to "/api/admin/suggestions/decide" with body:
       | suggestionId | approved | customResponse |
       | 1            | true     | Confirmed      |
     Then the response status should be 200 or 404
 
-  Scenario: Telegram approve-response requires suggestionId
-    When I send a POST request to "/api/telegram/approve-response" with body:
+  Scenario: Suggestion decision requires suggestionId
+    When I send a POST request to "/api/admin/suggestions/decide" with body:
       | approved |
       | true     |
     Then the response status should be 400

@@ -2,7 +2,7 @@ import { postgresPool } from "~~/server/lib/postgres";
 import { getBookingService } from "~~/server/lib/booking";
 import { getSMSClient } from "~~/server/lib/sms-gateway";
 import { generateInviteMessage } from "~~/server/lib/ai";
-import { sendToAdmin } from "~~/server/lib/telegram";
+import { notifyAdmin } from "~~/server/lib/push-notifications";
 
 const NEEDED_PLAYERS = 3;
 const CANDIDATES_MULTIPLIER = 3;
@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
   tomorrow.setDate(tomorrow.getDate() + 1);
   const dateStr = tomorrow.toISOString().split("T")[0];
 
-  await sendToAdmin(`📅 Skapar bokningar för ${dateStr}...`);
+  await notifyAdmin(`📅 Skapar bokningar för ${dateStr}...`);
 
   const weeklyTimes = await bookingService.getWeeklyTimesForDate(dateStr);
   let bookingsCreated = 0;
@@ -99,7 +99,7 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    await sendToAdmin(
+    await notifyAdmin(
       `✅ Skapade bokning för ${dateStr} ${wt.time}. Skickade ${sentCount} inbjudningar.`,
     );
   }

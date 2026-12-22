@@ -1,13 +1,13 @@
 # Matchmaker
 
-System för att schemalägga och organisera padelmatcher — hanterar spelare, banor, återkommande tider, bokningar och automatiserade aviseringar via SMS och Telegram.
+System för att schemalägga och organisera padelmatcher — hanterar spelare, banor, återkommande tider, bokningar och automatiserade aviseringar via SMS och Web Push.
 
 ## Tech Stack
 
 - **Frontend:** Nuxt 4 + Vue 3 + TypeScript
 - **UI:** @nuxt/ui (glassmorphism dark theme)
 - **Database:** PostgreSQL (via `postgres` driver)
-- **Notifications:** Telegram (grammy), SMS (eget gateway)
+- **Notifications:** Web Push (VAPID + service worker), SMS (eget gateway)
 - **Booking systems:** Court22, Matchi
 - **Testing:** Cucumber (BDD)
 - **Package manager:** bun
@@ -95,13 +95,14 @@ cp src/nuxt/.env.example src/nuxt/.env
 Variabler som behövs:
 - `DATABASE_URL` — PostgreSQL-anslutningssträng
 - `SMS_GATEWAY_URL`, `SMS_GATEWAY_USERNAME`, `SMS_GATEWAY_PASSWORD` — SMS-gateway
-- `TELEGRAM_BOT_TOKEN` — Telegram-bot
+- `PUSH_VAPID_PUBLIC_KEY`, `PUSH_VAPID_PRIVATE_KEY`, `PUSH_VAPID_SUBJECT` — Web Push
+  (i prod `NUXT_PUSH_VAPID_*` i secret `matchmaker-app-env`; generera med
+  `bunx web-push generate-vapid-keys`)
 - `AGENTGATEWAY_URL`, `AGENTGATEWAY_MODEL` — klustrets LLM-gateway
   (agentgateway, OpenAI-kompatibel `/v1`); alla AI-anrop går via den,
   leverantörsnycklarna ligger i gatewayen. Prod använder den interna
   servicen `agentgateway-proxy.agentgateway-system:80/v1` (publika
   `agentgateway.simonbrundin.com` är OIDC-skyddad), dev LAN-LoadBalancern.
-- `ADMIN_TELEGRAM_CHAT_ID` — Admin-Telegram-chat för notiser
 
 ## Designbeslut
 

@@ -40,7 +40,7 @@ spec:
               value: "http://agentgateway-proxy.agentgateway-system:80/v1"
             - name: NUXT_AGENTGATEWAY_MODEL
               value: "deepseek/deepseek-v4.1-flash"
-          # NUXT_*-variabler för Telegram + SMS-gateway
+          # NUXT_*-variabler för SMS-gateway + Web Push (VAPID)
           # (runtimeConfig-överstyrning). envFrom måste ligga på
           # samma nivå som env (här i containern).
           envFrom:

@@ -16,7 +16,7 @@ Systemet hanterar två huvudtyper av meddelanden: **inkommande** (från spelare)
 Spelare  ──────►  SMS Gateway  ──────►  Webhook  ──────►  AI-analys
                                     │
                                     ▼
-                               Telegram-notis
+                                 Push-notis
                                   till admin
 
                               │
@@ -40,8 +40,8 @@ Spelare  ──────►  SMS Gateway  ──────►  Webhook  ─
    - utgående inbjudningar markeras med `response` och `response_received_at`
 6. **Spara meddelande** i `messages`-tabellen (kopplat till bokningen när ett svar matchats)
 7. **AI-analys** via GPT-4o-mini
-8. **Telegram-notis** till admin med sammanfattning (inkl. vad svaret gjorde med bokningen) och knappar **✅ Godkänn** / **❌ Avvisa** för AI-förslaget
-9. **Beslut** tas i Telegram eller i inkorgen (`/admin/inbox`): godkänt svar skickas som SMS och sparas som utgående meddelande
+8. **Push-notis** (Web Push) till admin med sammanfattning (inkl. vad svaret gjorde med bokningen) och länk till inkorgen
+9. **Beslut** tas i inkorgen (`/admin/inbox`): godkänt svar skickas som SMS och sparas som utgående meddelande
 
 ### AI-analys av inkommande
 
@@ -70,9 +70,9 @@ GPT-4o-mini analyserar meddelandet och returnerar:
 
 ### Godkännande av AI-förslag
 
-- Webhooken skickar AI-förslaget till admin-chatten i Telegram med inline-knappar **✅ Godkänn** och **❌ Avvisa**; `telegram_message_id` sparas på förslaget.
-- Telegram-polling startas i produktionsprocessen (`server/plugins/telegram.ts`) och styrs av en Postgres advisory lock så att bara en av replikorna pollar. Knapptryckningar accepteras bara från admin-chatten.
-- Samma beslut kan tas i admin-inkorgen `/admin/inbox`, där inkommande SMS och AI-förslag listas och svaret kan redigeras innan det skickas.
+- Webhooken skickar AI-förslaget som en push-notis (Web Push/VAPID) till admin-enheterna, med länk till `/admin/inbox`.
+- Notiser slås på per enhet under `/admin/notiser`; på iPhone krävs att appen ligger på hemskärmen (iOS 16.4+).
+- Beslut tas i admin-inkorgen `/admin/inbox`, där inkommande SMS och AI-förslag listas och svaret kan redigeras innan det skickas.
 - Beslutet sparas i `ai_response_suggestions.approved` (`true`/`false`); ett redan hanterat förslag kan inte hanteras igen (409).
 
 ---

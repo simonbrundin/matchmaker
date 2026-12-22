@@ -16,7 +16,6 @@ interface Suggestion {
   ai_confidence: number
   approved: boolean | null
   created_at: string
-  telegram_message_id: number | null
   player: SuggestionPlayer
 }
 
@@ -90,7 +89,7 @@ function confidencePercent(value: number): number {
 async function decide(suggestion: Suggestion, approved: boolean) {
   savingId.value = suggestion.id
   try {
-    await $fetch('/api/telegram/approve-response', {
+    await $fetch('/api/admin/suggestions/decide', {
       method: 'POST',
       body: {
         suggestionId: suggestion.id,

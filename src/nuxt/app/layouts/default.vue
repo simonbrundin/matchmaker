@@ -28,6 +28,10 @@ const links = [[{
   icon: 'i-lucide-inbox',
   to: '/admin/inbox'
 }, {
+  label: 'Notiser',
+  icon: 'i-lucide-bell',
+  to: '/admin/notiser'
+}, {
   label: 'Återkommande tider',
   icon: 'i-lucide-repeat',
   to: '/admin/weekly-times'
@@ -43,8 +47,7 @@ const links = [[{
   label: 'Tester',
   icon: 'i-lucide-flask-conical',
   children: [
-    { label: 'SMS', to: '/admin/tester/sms-test', icon: 'i-lucide-message-square' },
-    { label: 'Telegram', to: '/admin/tester/telegram-test', icon: 'i-lucide-send' }
+    { label: 'SMS', to: '/admin/tester/sms-test', icon: 'i-lucide-message-square' }
   ]
 }, {
   label: 'Dokumentation',

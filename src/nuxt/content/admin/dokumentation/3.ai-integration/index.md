@@ -70,7 +70,7 @@ AI:n får instruktioner att:
 Om `shouldCreateUnavailability: true`:
 - AI:n genererar start- och slutdatum baserat på texten
 - En post skapas i `unavailabilities`-tabellen
-- Admin får Telegram-notis om ändringen
+- Admin får en push-notis om ändringen
 
 ## Generering av inbjudningar
 

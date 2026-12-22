@@ -2,7 +2,7 @@
  * Host confirmation logic for the scheduler.
  */
 
-import { sendToAdmin } from "../telegram";
+import { notifyAdmin } from "../push-notifications";
 import { isHallAvailable } from "../booking-systems";
 import { getBookingService } from "../booking";
 import type { SMSGatewayClient } from "../sms-gateway";
@@ -23,7 +23,7 @@ export async function sendHostConfirmations(
 ): Promise<void> {
   const bookingService = getBookingService();
 
-  await sendToAdmin(`📅 Värdinbjudningar för ${dateStr}...`);
+  await notifyAdmin(`📅 Värdinbjudningar för ${dateStr}...`);
 
   const weeklyTimes = await fetchWeeklyTimesForDay(dayNum);
   if (weeklyTimes.length === 0) return;
@@ -62,7 +62,7 @@ async function processWeeklyTimeForConfirmation(
   const gate = await isHallAvailable(wt.hall_id, dateStr, wt.time);
   if (!gate.ok) {
     const hallName = wt.first_name || "spelare";
-    await sendToAdmin(
+    await notifyAdmin(
       `⏸ Skippade värdinbjudan till ${hallName} — ${gate.reason ?? "bokningssystem otillgängligt"} (${dateStr} ${wt.time})`,
     );
     return;
@@ -83,7 +83,7 @@ export async function sendHostReminders(
   targetDates: Date[],
   dayNums: number[],
 ): Promise<void> {
-  await sendToAdmin(`📨 Värdpåminnelser...`);
+  await notifyAdmin(`📨 Värdpåminnelser...`);
 
   for (let i = 0; i < targetDates.length; i++) {
     const date = targetDates[i];
@@ -118,7 +118,7 @@ async function processWeeklyTimeForReminder(
   const gate = await isHallAvailable(wt.hall_id, dateStr, wt.time);
   if (!gate.ok) {
     const firstName = wt.first_name || "spelare";
-    await sendToAdmin(
+    await notifyAdmin(
       `⏸ Skippade påminnelse till ${firstName} — ${gate.reason ?? "bokningssystem otillgängligt"} (${dateStr} ${wt.time})`,
     );
     return;
