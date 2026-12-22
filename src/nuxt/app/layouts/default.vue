@@ -116,6 +116,10 @@ const groups = computed(() => [{
       <UDashboardSearch :groups="groups" placeholder="Sök..." class="admin-search" />
 
       <div class="overflow-auto flex-1 bg-slate-900/50">
+        <div class="lg:hidden sticky top-0 z-20 flex items-center gap-3 h-14 px-4 border-b border-white/10 bg-slate-900/80 backdrop-blur">
+          <UDashboardSidebarToggle class="text-white" />
+          <span class="font-semibold text-white">Matchmaker</span>
+        </div>
         <slot />
       </div>
     </UDashboardGroup>
