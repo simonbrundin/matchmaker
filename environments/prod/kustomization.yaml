@@ -27,4 +27,4 @@ patches:
         environment: prod
 images:
 - name: ghcr.io/simonbrundin/matchmaker
-  newTag: 33fe6b6d83621cb0ccbd9cd79c97cf83d8e6750b
+  newTag: 56328f6a76000fbe7c3be243e4c2a044ecd0c48c
