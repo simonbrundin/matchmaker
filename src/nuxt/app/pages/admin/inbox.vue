@@ -28,11 +28,33 @@ const { data, pending, refresh } = await useFetch<{ suggestions: Suggestion[] }>
 const toast = useToast()
 const drafts = reactive<Record<string, string>>({})
 const savingId = ref<string | null>(null)
+const activeTab = ref('pending')
 
 const suggestions = computed(() => data.value?.suggestions ?? [])
-const pendingCount = computed(
-  () => suggestions.value.filter((suggestion) => suggestion.approved === null).length,
+const pendingSuggestions = computed(
+  () => suggestions.value.filter((suggestion) => suggestion.approved === null),
 )
+const handledSuggestions = computed(
+  () => suggestions.value.filter((suggestion) => suggestion.approved !== null),
+)
+const pendingCount = computed(() => pendingSuggestions.value.length)
+const visibleSuggestions = computed(() =>
+  activeTab.value === 'pending'
+    ? pendingSuggestions.value
+    : handledSuggestions.value,
+)
+const tabs = computed(() => [
+  {
+    label: 'Väntar',
+    value: 'pending',
+    badge: pendingSuggestions.value.length,
+  },
+  {
+    label: 'Hanterade',
+    value: 'handled',
+    badge: handledSuggestions.value.length,
+  },
+])
 
 watch(
   suggestions,
@@ -100,7 +122,7 @@ async function decide(suggestion: Suggestion, approved: boolean) {
       <div>
         <h1 class="text-2xl font-bold">Inkorgen</h1>
         <p class="text-muted">
-          Inkommande SMS och AI-förslag som väntar på beslut
+          Inkommande SMS och AI-förslag
         </p>
       </div>
       <UBadge v-if="pendingCount > 0" color="warning" variant="subtle" size="md">
@@ -108,16 +130,25 @@ async function decide(suggestion: Suggestion, approved: boolean) {
       </UBadge>
     </div>
 
+    <UTabs
+      v-model="activeTab"
+      :items="tabs"
+      :content="false"
+      class="mb-4"
+    />
+
     <LoadingState v-if="pending" label="Laddar inkorgen..." />
 
-    <UCard v-else-if="suggestions.length === 0">
+    <UCard v-else-if="visibleSuggestions.length === 0">
       <div class="py-8 text-center text-muted">
-        Inga inkommande meddelanden eller AI-förslag än
+        {{ activeTab === 'pending'
+          ? 'Inga förslag väntar på beslut'
+          : 'Inga hanterade förslag än' }}
       </div>
     </UCard>
 
     <div v-else class="space-y-4">
-      <UCard v-for="suggestion in suggestions" :key="suggestion.id">
+      <UCard v-for="suggestion in visibleSuggestions" :key="suggestion.id">
         <template #header>
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
