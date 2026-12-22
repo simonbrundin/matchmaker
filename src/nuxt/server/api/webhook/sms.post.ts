@@ -6,6 +6,10 @@ import { analyzeIncomingMessage } from "~~/server/lib/ai";
 import { getBookingService } from "~~/server/lib/booking";
 import { buildSuggestionKeyboard } from "~~/server/lib/ai-suggestions";
 import {
+  parseLycaPackageStatus,
+  savePackageStatus,
+} from "~~/server/lib/cashcard-package";
+import {
   findPlayerByPhone,
   handleIncomingPlayerSms,
   type IncomingReplyOutcome,
@@ -78,7 +82,17 @@ async function handleCashcardBalance(
   }
 
   const parsed = parseLycaBalance(text);
-  if (!parsed) return false;
+  if (!parsed) {
+    const packageStatus = parseLycaPackageStatus(text);
+    if (packageStatus) {
+      await savePackageStatus(packageStatus);
+      sendToAdmin(
+        `📦 Paketstatus uppdaterad: ${packageStatus.packageName ?? "Paket"} – giltigt t.o.m. ${packageStatus.validUntil}`,
+      ).catch(() => {});
+      return true;
+    }
+    return false;
+  }
 
   await postgresPool.query(
     `INSERT INTO cashcard_balances (balance, currency, raw_response)

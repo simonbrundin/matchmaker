@@ -1,4 +1,6 @@
+import { defineEventHandler } from "h3";
 import { postgresPool } from "~~/server/lib/postgres";
+import { getPackageStatusView } from "~~/server/lib/cashcard-package";
 
 export default defineEventHandler(async () => {
   const client = await postgresPool.connect();
@@ -14,11 +16,13 @@ export default defineEventHandler(async () => {
       `SELECT * FROM cashcard_config LIMIT 1`,
     );
     const config = configResult.rows[0] ?? null;
+    const packageStatus = await getPackageStatusView();
 
     return {
       balance: latestBalance,
       config,
       lastChecked: latestBalance?.checked_at || null,
+      package: packageStatus,
     };
   } finally {
     client.release();

@@ -16,6 +16,14 @@ interface SmsGatewayStatus {
   device?: GatewayDeviceStatus | null
 }
 
+interface CashcardPackage {
+  packageName: string | null
+  minutesSms: string | null
+  validUntil: string
+  receivedAt: string
+  daysRemaining: number
+}
+
 const config = ref<{
   phone_number: string
   check_command: string
@@ -41,6 +49,9 @@ const topupCode = ref('')
 const isToppingUp = ref(false)
 const topupMessage = ref('')
 const gatewayStatus = ref<SmsGatewayStatus | null>(null)
+const packageInfo = ref<CashcardPackage | null>(null)
+const isCheckingPackage = ref(false)
+const packageMessage = ref('')
 
 const tankaLycaPackages = [
   {
@@ -79,6 +90,7 @@ async function loadData() {
     if (data?.balance) {
       balance.value = data.balance
     }
+    packageInfo.value = data?.package ?? null
   } catch (e) {
     console.error('Failed to load cashcard data:', e)
   } finally {
@@ -141,36 +153,70 @@ async function checkBalance() {
   }
 }
 
-async function checkBundle() {
-  isChecking.value = true
-  checkMessage.value = ''
+async function checkPackage() {
+  packageMessage.value = ''
+  await loadSmsStatus()
+
+  if (
+    gatewayStatus.value?.hasConnection &&
+    gatewayStatus.value?.gatewayOnline === false
+  ) {
+    packageMessage.value = offlineGatewayMessage()
+    return
+  }
+
+  isCheckingPackage.value = true
+  const previousReceivedAt = packageInfo.value?.receivedAt ?? null
+
   try {
-    const data: any = await $fetch('/api/admin/cashcard/check', {
+    const data: any = await $fetch('/api/admin/cashcard/package', {
       method: 'POST',
-      body: { command: 'PAKET 2', shortcode: '3535' }
     })
-    checkMessage.value = data.message || 'PAKET 2 sent!'
+    packageMessage.value = data.message || 'Paketstatus begärd...'
+
+    const updated = await pollForPackageUpdate(previousReceivedAt)
+    await loadSmsStatus()
+
+    if (updated) {
+      packageMessage.value = 'Paketstatus uppdaterad!'
+    } else if (gatewayStatus.value?.gatewayOnline === false) {
+      packageMessage.value = offlineGatewayMessage()
+    } else {
+      packageMessage.value = `${packageMessage.value} Inget paketsvar från Lyca än – försök igen om en stund.`
+    }
   } catch (e: any) {
-    checkMessage.value = 'Error: ' + (e.message || 'Could not send')
+    packageMessage.value = `Fel: ${e.data?.message || e.message || 'Kunde inte hämta paketstatus'}`
   } finally {
-    isChecking.value = false
+    isCheckingPackage.value = false
   }
 }
 
-async function checkBundleOption(option: string) {
-  isChecking.value = true
-  checkMessage.value = ''
-  try {
-    const data: any = await $fetch('/api/admin/cashcard/check', {
-      method: 'POST',
-      body: { command: option, shortcode: '3535' }
-    })
-    checkMessage.value = data.message || 'Sent!'
-  } catch (e: any) {
-    checkMessage.value = 'Error: ' + (e.message || 'Could not send')
-  } finally {
-    isChecking.value = false
+async function pollForPackageUpdate(
+  previousReceivedAt: string | null,
+  attempts = 8,
+): Promise<boolean> {
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 2500))
+    try {
+      const data: any = await $fetch('/api/admin/cashcard/balance')
+      if (data?.package && data.package.receivedAt !== previousReceivedAt) {
+        packageInfo.value = data.package
+        return true
+      }
+    } catch (error) {
+      console.error('Kunde inte hämta paketstatus:', error)
+    }
   }
+  return false
+}
+
+function formatPackageDate(value: string): string {
+  const parsed = new Date(`${value}T12:00:00Z`)
+  if (Number.isNaN(parsed.getTime())) return value
+  return new Intl.DateTimeFormat('sv-SE', {
+    dateStyle: 'long',
+    timeZone: 'Europe/Stockholm',
+  }).format(parsed)
 }
 
 async function submitManualBalance() {
@@ -231,7 +277,8 @@ function isErrorMessage(message: string): boolean {
   return (
     message.startsWith('Fel') ||
     message.startsWith('SMS-gateway') ||
-    message.includes('Inget svar')
+    message.includes('Inget svar') ||
+    message.includes('Inget paketsvar')
   )
 }
 
@@ -273,6 +320,7 @@ async function waitForBalanceUpdate(
 
   if (updated) {
     topupMessage.value = 'Klart! Saldot är uppdaterat.'
+    void checkPackage()
   } else if (gatewayStatus.value?.gatewayOnline === false) {
     topupMessage.value = offlineGatewayMessage()
   } else {
@@ -337,6 +385,48 @@ async function submitTopup() {
       ✅ SMS-gateway online{{ gatewayStatus.device?.name ? ` (${gatewayStatus.device.name})` : '' }}<span v-if="gatewayStatus.pendingMessages"> – {{ gatewayStatus.pendingMessages }} väntande SMS</span>
     </p>
 
+    <!-- Active package -->
+    <UCard class="mb-6">
+      <template #header>📦 Aktivt paket – fria SMS</template>
+      <div v-if="packageInfo" class="space-y-2">
+        <div class="flex flex-wrap items-baseline gap-3">
+          <span
+            class="text-3xl font-bold"
+            :class="packageInfo.daysRemaining <= 3 ? 'text-red-500' : 'text-primary'"
+          >
+            {{ packageInfo.daysRemaining }} {{ packageInfo.daysRemaining === 1 ? 'dag' : 'dagar' }} kvar
+          </span>
+          <span class="text-sm text-muted">
+            Giltigt t.o.m. {{ formatPackageDate(packageInfo.validUntil) }}
+          </span>
+        </div>
+        <p v-if="packageInfo.packageName" class="text-sm">
+          <strong>Paket:</strong> {{ packageInfo.packageName }}<span v-if="packageInfo.minutesSms"> – {{ packageInfo.minutesSms }}</span>
+        </p>
+        <p class="text-xs text-muted">
+          Status hämtad: {{ formatLastSeen(packageInfo.receivedAt) }}
+        </p>
+      </div>
+      <p v-else class="text-sm text-muted">
+        Ingen paketstatus hämtad än – klicka på “Hämta paketstatus”.
+      </p>
+      <div class="mt-4 flex flex-wrap items-center gap-3">
+        <UButton
+          :loading="isCheckingPackage"
+          icon="i-lucide-refresh-cw"
+          label="Hämta paketstatus"
+          @click="checkPackage"
+        />
+        <p
+          v-if="packageMessage"
+          class="text-sm"
+          :class="isErrorMessage(packageMessage) ? 'text-red-500' : 'text-green-500'"
+        >
+          {{ packageMessage }}
+        </p>
+      </div>
+    </UCard>
+
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <!-- Settings Card -->
       <UCard>
@@ -355,20 +445,13 @@ async function submitTopup() {
             <UInput v-model="form.shortcode" placeholder="1750" />
           </UFormField>
           
-          <div class="flex items-center gap-4 pt-4">
+          <div class="flex flex-wrap items-center gap-4 pt-4">
             <UButton :loading="isSaving" @click="saveConfig">
               Spara inställningar
             </UButton>
             <UButton :loading="isChecking" variant="outline" @click="checkBalance">
               💳 Kolla saldo
             </UButton>
-            <UButton :loading="isChecking" variant="outline" @click="checkBundle">
-              📋 Lista abonnemang
-            </UButton>
-            <span class="text-sm text-muted ml-2">Svara med:</span>
-            <UButton size="xs" :loading="isChecking" variant="ghost" @click="checkBundleOption('0')">0</UButton>
-            <UButton size="xs" :loading="isChecking" variant="ghost" @click="checkBundleOption('1')">1</UButton>
-            <UButton size="xs" :loading="isChecking" variant="ghost" @click="checkBundleOption('2')">2</UButton>
           </div>
           
           <p v-if="saveMessage" class="text-sm" :class="isErrorMessage(saveMessage) ? 'text-red-500' : 'text-green-500'">
@@ -382,7 +465,7 @@ async function submitTopup() {
 
       <!-- Current Balance Card -->
       <UCard>
-        <template #header>Aktuellt saldo</template>
+        <template #header>Kontant saldo</template>
         <LoadingState v-if="isLoading" label="Laddar..." />
         <div v-else-if="balance">
           <div class="text-4xl font-bold text-primary mb-4">

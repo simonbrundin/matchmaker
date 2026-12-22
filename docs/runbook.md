@@ -107,6 +107,24 @@ avstängningen): `BAL` = saldo, `TOPUP <PIN>` = värdekod, `BUNDLE` = paket,
 är `SALDO` sedan tidigare; byt till `BAL` i inställningarna om saldosvaret
 uteblir. Voucher-koden loggas bara maskerad (sista 4 tecken).
 
+### Paketstatus (fria SMS / dagar kvar)
+
+När man köpt ett paket (t.ex. Fast Pris Nationell 59 kr) är kontantsaldot 0 kr –
+pengarna ligger i paketet. Admin-sidan visar därför ett **Aktivt paket – fria
+SMS**-kort med antal dagar kvar och giltigt t.o.m.-datum:
+
+- Knappen **Hämta paketstatus** anropar `POST /api/admin/cashcard/package`,
+  som skickar SMS `Paket` till 3535, väntar 5 s och skickar `2` (menyvalet
+  National Unlimited).
+- Lyca svarar t.ex. `Paketnamn: National Unlimited` / `Nationella minuter &
+  SMS: Unlimited` / `Giltig till : 20-01-2027 .`. Webhooken parsar svaret
+  (`parseLycaPackageStatus`), sparar det i `app_settings` under
+  `cashcard_package_status` och skickar en Telegram-notis.
+- `GET /api/admin/cashcard/balance` returnerar `package` med `daysRemaining`
+  (svensk kalenderdag, inklusive idag). Topup-flödet begär paketstatus
+  automatiskt när saldot uppdaterats.
+- Gamla 0/1/2-knapparna och kommandot `PAKET 2` är borttagna.
+
 ## Felsökning
 
 - **Podd fastnar i Pending / ImagePull:** kontrollera `nodeSelector` (arm64) och
